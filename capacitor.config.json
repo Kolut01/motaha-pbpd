@@ -1,0 +1,6 @@
+{
+  "appId": "id.plnkolut.motaha.pbpd",
+  "appName": "PB/PD Kolut",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
