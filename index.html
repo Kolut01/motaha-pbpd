@@ -72,7 +72,7 @@
   /* Navigasi bawah */
   .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line);
     padding-bottom: env(safe-area-inset-bottom, 0px); }
-  .nav-isi { display: grid; grid-template-columns: repeat(4, 1fr); max-width: 720px; margin: 0 auto; height: var(--nav-h); }
+  .nav-isi { display: grid; grid-template-columns: repeat(3, 1fr); max-width: 720px; margin: 0 auto; height: var(--nav-h); }
   .nav button { border: 0; background: none; color: var(--muted); display: grid; place-items: center; align-content: center; gap: 3px; font-size: 11.5px; line-height: 1.15; text-align: center; font-weight: 600; position: relative; }
   .nav button svg { width: 22px; height: 22px; }
   .nav button[aria-current="page"] { color: var(--accent); }
@@ -84,7 +84,7 @@
   .medan { display: grid; gap: 6px; margin-bottom: 16px; }
   .medan > label, .label { font-size: 13px; font-weight: 650; color: var(--text-2); }
   .wajib { color: var(--danger); }
-  input[type=text], input[type=number], input[type=datetime-local], input[type=password], input[type=date], input[type=url], input:not([type]), select, textarea {
+  input[type=text], input[type=number], input[type=datetime-local], input[type=password], input[type=date], input[type=url], input[type=search], input:not([type]), select, textarea {
     width: 100%; min-height: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface); font-size: 16px; }
   textarea { min-height: 88px; resize: vertical; }
   select:disabled { opacity: .55; }
@@ -336,6 +336,22 @@
   .tabel td { text-align: right; padding: 9px 4px; border-bottom: 1px solid var(--line); } .tabel th:first-child, .tabel td:first-child { text-align: left; }
   .tabel tfoot td { font-weight: 800; border-bottom: 0; }
   .bilah { height: 8px; border-radius: 5px; background: var(--danger-soft); overflow: hidden; margin: 10px 0 6px; } .bilah i { display: block; height: 100%; background: var(--sudah); }
+  .kepala-antre { position: relative; flex: none; } .kepala-antre svg { width: 22px; height: 22px; }
+  .kepala-antre[aria-current="page"] { background: rgba(255,255,255,.28); }
+  .kepala-antre .lencana { top: -4px; left: auto; right: -4px; }
+  /* BPBL › Pemasangan APP */
+  .bp-scan-baris { display: flex; gap: 8px; } .bp-scan-baris input { flex: 1; min-width: 0; } .bp-scan-baris .tombol { flex: none; }
+  .bp-lama { display: block; color: var(--ok); font-size: 12px; font-weight: 650; margin-top: 4px; }
+  .pindai { position: fixed; inset: 0; z-index: 300; background: #000; color: #fff; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
+  .pindai-kepala { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; background: var(--header); }
+  .pindai-kepala .tombol-ikon { color: #fff; }
+  .pindai-bidik { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+  .pindai-bidik video { width: 100%; height: 100%; object-fit: cover; }
+  .pindai-bidik::after { content: ''; position: absolute; left: 8%; right: 8%; top: 38%; bottom: 38%; border: 3px solid #12B76A; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); pointer-events: none; }
+  .pindai-status { text-align: center; margin: 12px 16px; font-size: 14px; }
+  .pindai-aksi { display: flex; justify-content: center; padding: 0 16px 16px; }
+  .pindai-aksi .tombol { background: #fff; color: #101820; border: 0; }
+  .pindai-aksi .tombol svg { width: 20px; height: 20px; }
 </style>
 </head>
 <body>

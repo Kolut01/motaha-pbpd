@@ -4,12 +4,13 @@
  * - Lapor Terpasang disimpan dulu di HP (IndexedDB), dikirim saat ada sinyal; ID buatan HP (idKlien) mencegah dobel.
  * - Masuk hanya pukul 06.00–18.00 WITA (role Petugas PB/PD); di luar jam aplikasi keluar otomatis.
  * - Sebelum bekerja tiap hari: kesiapan (kondisi sehat + foto memakai APD lengkap).
+ * - Menu BPBL: form Pemasangan APP per KK (foto kWh/MCB/sambungan, no. meter, no. seri MCB + scan barcode, tanda tangan pelanggan).
  */
 'use strict';
 
-var VERSI_PWA = '2026-10-18.1';
-var VERSI_SERVER_MIN = '2026-10-18.138';
-var KUNCI = { api: 'pbpd-api', sesi: 'pbpd-sesi', data: 'pbpd-data', tema: 'pbpd-tema', user: 'pbpd-user-terakhir', simpanSandi: 'pbpd-simpan-sandi', terkirim: 'pbpd-terkirim' };
+var VERSI_PWA = '2026-10-18.2';
+var VERSI_SERVER_MIN = '2026-10-18.188';
+var KUNCI = { api: 'pbpd-api', sesi: 'pbpd-sesi', data: 'pbpd-data', tema: 'pbpd-tema', user: 'pbpd-user-terakhir', simpanSandi: 'pbpd-simpan-sandi', terkirim: 'pbpd-terkirim', bpbl: 'pbpd-bpbl' };
 var ZONA = 'Asia/Makassar';
 // Berjalan sebagai APK (Capacitor)? Berkas aplikasi ada di dalam APK -> tanpa service worker;
 // pembaruan dicek ke rilis GitHub (window.MOTAHA_REPO diisi saat APK dibangun).
@@ -17,8 +18,9 @@ var DI_APK = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.
 var AKURASI_MAKS = 15;
 
 var S = {
-  api: '', sesi: null, data: null, antrean: [], tab: 'wo', jenis: null, agenda: null, form: null, mengirim: false, memuatData: false,
-  pesan: null, lembar: false, istirahat: null, pembaruan: null, perluSiap: false, siap: null, saringPeta: '', periode: 'bulan', terkirim: {}, pasang: null
+  api: '', sesi: null, data: null, antrean: [], tab: 'dash', tabSebelum: 'dash', jenis: null, agenda: null, form: null, mengirim: false, memuatData: false,
+  pesan: null, lembar: false, istirahat: null, pembaruan: null, perluSiap: false, siap: null, saringPeta: '', periode: 'bulan', terkirim: {}, pasang: null,
+  bp: { data: null, saring: '', q: '', form: null, memuat: false }
 };
 
 var IKON = {
@@ -26,6 +28,7 @@ var IKON = {
   peta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
   lap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
   antre: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>',
+  bpbl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
   menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
   kamera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   arah: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>',
@@ -55,7 +58,7 @@ function pesanIstirahat(jenis) {
 function paksaKeluar(pesan) {
   if (S.sesi && navigator.onLine) panggil('logout', { token: S.sesi.token, kunciPerangkat: S.sesi.kunci }).catch(function () {});
   S.sesi = null; tulisLokal(KUNCI.sesi, null); S.data = null; tulisLokal(KUNCI.data, null);
-  S.form = null; S.agenda = null; S.jenis = null; S.lembar = false; S.perluSiap = false; S.siap = null;
+  S.form = null; S.agenda = null; S.jenis = null; S.lembar = false; S.perluSiap = false; S.siap = null; S.bp.form = null;
   S.istirahat = pesan; gambar();
 }
 function periksaJam() {
@@ -131,7 +134,7 @@ async function kirimAntrean() {
   } finally {
     S.mengirim = false;
     await muatAntrean();
-    if (terkirim) { toast(terkirim + ' laporan terkirim ke MOTAHA.'); muatData(true); }
+    if (terkirim) { toast(terkirim + ' laporan terkirim ke MOTAHA.'); muatData(true); if (S.bp.data) muatBpbl(true); }
     gambar();
   }
 }
@@ -215,22 +218,28 @@ function gambar() {
   if (!S.sesi || S.sesi.habis) { akar.innerHTML = htmlMasuk(); pasangMasuk(); return; }
   if (S.perluSiap) { akar.innerHTML = htmlKepala() + '<main id="isi">' + htmlKesiapan() + '</main>'; pasangKepala(); pasangKesiapan(); return; }
   akar.innerHTML = htmlKepala() + '<main id="isi"></main>' +
-    '<nav class="nav" aria-label="Menu utama"><div class="nav-isi">' + tombolNav('wo', 'WO PB/PD', IKON.wo, 0) + tombolNav('peta', 'Peta', IKON.peta, 0) +
-    tombolNav('lap', 'Laporan', IKON.lap, 0) + tombolNav('antre', 'Antrean', IKON.antre, S.antrean.length) + '</div></nav>' + (S.lembar ? htmlMenu() : '');
+    '<nav class="nav" aria-label="Menu utama"><div class="nav-isi">' + tombolNav('dash', 'Dashboard', IKON.lap, 0) + tombolNav('wo', 'WO PB/PD', IKON.wo, 0) +
+    tombolNav('bpbl', 'BPBL', IKON.bpbl, 0) + '</div></nav>' + (S.lembar ? htmlMenu() : '');
   pasangKepala();
   Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
-    b.onclick = function () { S.pesan = null; var t = b.getAttribute('data-tab'); if (S.tab === t) { S.jenis = null; S.agenda = null; S.form = null; } S.tab = t; gambar(); window.scrollTo(0, 0); };
+    b.onclick = function () { S.pesan = null; var t = b.getAttribute('data-tab'); if (S.tab === t) { S.jenis = null; S.agenda = null; S.form = null; if (t === 'bpbl' && S.bp.form) { simpanDrafBpbl(); S.bp.form = null; } } S.tab = t; gambar(); window.scrollTo(0, 0);
+      if (t === 'bpbl') { var umur = S.bp.data && S.bp.data.diambil ? Date.now() - new Date(S.bp.data.diambil).getTime() : Infinity; if (!(umur < 300000)) muatBpbl(!!S.bp.data); } };
   });
   if (S.lembar) pasangMenu();
   var isi = $('#isi');
+  if (S.tab === 'bpbl') { gambarBpbl(isi); return; }
+  if (S.tab === 'antre') { gambarAntrean(isi); return; }
   if (!S.data) {
     isi.innerHTML = htmlPesan() + '<div class="panel"><p class="catatan">' + (S.memuatData ? '<span class="putar"></span> Memuat WO…' : navigator.onLine ? 'Data WO belum dimuat.' : 'Sedang offline — WO dimuat setelah ada sinyal.') + '</p></div>';
     return;
   }
   if (S.tab === 'wo') { if (S.form) gambarForm(isi); else if (S.agenda) gambarDetail(isi); else if (S.jenis) gambarDaftar(isi); else gambarWo(isi); }
-  else if (S.tab === 'peta') gambarPeta(isi);
-  else if (S.tab === 'lap') gambarLaporan(isi);
-  else gambarAntrean(isi);
+  else gambarDashboard(isi);
+}
+/** Dashboard = laporan WO (periode, rekap per jenis) + peta WO dalam satu halaman. */
+function gambarDashboard(isi) {
+  isi.innerHTML = htmlPesan() + '<div id="dash-lap"></div><div id="dash-peta"></div>';
+  gambarLaporan($('#dash-lap')); gambarPeta($('#dash-peta'));
 }
 function htmlPembaruan() {
   return S.pembaruan ? '<div class="pembaruan" role="status"><span>Versi baru <b>' + esc(S.pembaruan.versi) + '</b> tersedia.</span>' +
@@ -241,9 +250,14 @@ function htmlKepala() {
   var info = S.mengirim ? 'Mengirim…' : S.memuatData ? 'Memperbarui data…' : esc((py.nama || py.username || '') + (v && v !== py.nama ? ' · ' + v : ''));
   return '<header class="kepala"><div class="kepala-isi"><img src="ikon-192.png" alt=""><div class="kepala-judul"><b>PB/PD Kolut</b><small>' + info + '</small></div>' +
     '<span class="jaringan' + (navigator.onLine ? '' : ' mati') + '">' + (navigator.onLine ? 'Online' : 'Offline') + '</span>' +
+    (S.sesi && !S.sesi.habis && !S.perluSiap ? '<button class="tombol-ikon kepala-antre" id="buka-antre"' + (S.tab === 'antre' ? ' aria-current="page"' : '') + ' aria-label="Antrean kiriman' + (S.antrean.length ? ', ' + S.antrean.length + ' belum terkirim' : '') + '">' + IKON.antre +
+      (S.antrean.length ? '<span class="lencana">' + S.antrean.length + '</span>' : '') + '</button>' : '') +
     '<button class="tombol-ikon" id="buka-menu" aria-label="Menu akun">' + IKON.menu + '</button></div></header>' + htmlPembaruan();
 }
-function pasangKepala() { var b = $('#buka-menu'); if (b) b.onclick = function () { S.lembar = true; gambar(); }; }
+function pasangKepala() {
+  var b = $('#buka-menu'); if (b) b.onclick = function () { S.lembar = true; gambar(); };
+  var a = $('#buka-antre'); if (a) a.onclick = function () { S.pesan = null; if (S.tab !== 'antre') { S.tabSebelum = S.tab; S.tab = 'antre'; } else S.tab = S.tabSebelum || 'dash'; gambar(); window.scrollTo(0, 0); };
+}
 function tombolNav(kunci, label, ikon, lencana) {
   return '<button data-tab="' + kunci + '"' + (S.tab === kunci ? ' aria-current="page"' : '') + '>' + ikon + label +
     (lencana ? '<span class="lencana" aria-label="' + lencana + ' belum terkirim">' + lencana + '</span>' : '') + '</button>';
@@ -253,7 +267,7 @@ function htmlMenu() {
   return '<div class="lembar-latar" id="latar"><div class="lembar" role="dialog" aria-label="Menu akun">' +
     '<b>' + esc(py.nama || py.username) + '</b><p class="catatan">' + esc(py.username) + (S.data ? ' · data ' + esc(jamTampil(S.data.diambil)) : '') + ' · versi ' + VERSI_PWA + (DI_APK ? ' (APK)' : '') +
     (dibatasi() ? ' · jam kerja 0' + jamKerja().mulai + '.00–' + jamKerja().selesai + '.00 WITA' : '') + '</p>' +
-    '<button class="tombol" id="m-data">Perbarui data WO</button>' +
+    '<button class="tombol" id="m-data">Perbarui data WO' + (S.tab === 'bpbl' ? ' &amp; BPBL' : '') + '</button>' +
     (DI_APK ? '<button class="tombol" id="m-cek">Cek pembaruan aplikasi</button>' : '') +
     (S.pasang ? '<button class="tombol" id="m-pasang">Pasang aplikasi di layar utama</button>' : '') +
     '<button class="tombol" id="m-tema">Tema: ' + ({ light: 'Terang', dark: 'Gelap' }[bacaLokal(KUNCI.tema)] || 'Ikuti HP') + '</button>' +
@@ -264,7 +278,7 @@ function pasangMenu() {
   $('#latar').onclick = function (e) { if (e.target.id === 'latar') tutup(); };
   $('#m-tutup').onclick = tutup;
   if ($('#m-cek')) $('#m-cek').onclick = function () { S.lembar = false; gambar(); cekPembaruan(true); };
-  $('#m-data').onclick = function () { S.lembar = false; if (!navigator.onLine) { toast('Sedang offline.'); gambar(); return; } muatData(); };
+  $('#m-data').onclick = function () { S.lembar = false; if (!navigator.onLine) { toast('Sedang offline.'); gambar(); return; } muatData(); if (S.tab === 'bpbl') muatBpbl(); };
   if ($('#m-pasang')) $('#m-pasang').onclick = function () { S.pasang.prompt(); S.pasang = null; tutup(); };
   $('#m-tema').onclick = function () { var u = [null, 'light', 'dark'], k = bacaLokal(KUNCI.tema); tulisLokal(KUNCI.tema, u[(u.indexOf(k) + 1) % 3]); terapkanTema(); gambar(); };
   $('#m-keluar').onclick = function () {
@@ -378,7 +392,7 @@ function gambarWo(isi) {
   isi.innerHTML = htmlPesan() + '<h1>WO PB/PD</h1><p class="sub">Material sudah diterima · belum lapor terpasang</p>' +
     '<div class="ringkas"><div><small>Total WO</small><b>' + angka(wo.length) + '</b></div><div class="merah"><small>&gt; ' + b.merah + ' hari</small><b>' + angka(lewat) + '</b></div>' +
     '<div class="hijau"><small>Terpasang bln ini</small><b>' + angka(pasangBulan) + '</b></div></div>' +
-    (S.antrean.length ? '<div class="pesan pesan-info"><b>' + S.antrean.length + ' laporan</b> menunggu terkirim — lihat menu Antrean.</div>' : '') +
+    (S.antrean.length ? '<div class="pesan pesan-info"><b>' + S.antrean.length + ' laporan</b> menunggu terkirim — ketuk ikon antrean di kanan atas.</div>' : '') +
     '<h2 class="judul-bagian">Per jenis transaksi <small>· diurutkan dari durasi terlama</small></h2>' +
     (wo.length ? kelompokJenis().map(function (g) {
       var t = g.wo[0];
@@ -501,13 +515,14 @@ function gambarPeta(isi) {
   var wo = woAktif(), jenis = [];
   wo.forEach(function (w) { if (jenis.indexOf(w.jenis) === -1) jenis.push(w.jenis); });
   var tampil = wo.filter(function (w) { return !S.saringPeta || w.jenis === S.saringPeta; }), bertitik = tampil.filter(function (w) { return w.koordinat; });
-  isi.innerHTML = '<h1>Peta WO</h1><p class="sub">' + angka(bertitik.length) + ' titik terkonfirmasi' + (tampil.length - bertitik.length ? ' · ' + angka(tampil.length - bertitik.length) + ' tanpa koordinat' : '') + '</p>' +
+  isi.innerHTML = '<h2 class="judul-bagian">Peta WO</h2><p class="sub">' + angka(bertitik.length) + ' titik terkonfirmasi' + (tampil.length - bertitik.length ? ' · ' + angka(tampil.length - bertitik.length) + ' tanpa koordinat' : '') + '</p>' +
     '<div class="cip-baris"><button class="cip' + (!S.saringPeta ? ' aktif' : '') + '" data-saring="">Semua</button>' + jenis.map(function (j) { return '<button class="cip' + (S.saringPeta === j ? ' aktif' : '') + '" data-saring="' + esc(j) + '">' + esc(j) + '</button>'; }).join('') + '</div>' +
     '<div class="peta-wo"><div id="peta"></div><div id="peta-kartu" class="peta-kartu" hidden></div></div>' +
     '<p class="catatan"><span class="titik d-merah"></span>&gt; ' + S.data.batas.merah + ' hari · <span class="titik d-oranye"></span>' + S.data.batas.oranye + '–' + S.data.batas.merah + ' hari · <span class="titik d-biru"></span>&lt; ' + S.data.batas.oranye + ' hari · titik biru berlingkar = posisi Anda</p>';
   Array.prototype.forEach.call(isi.querySelectorAll('[data-saring]'), function (b) { b.onclick = function () { S.saringPeta = b.getAttribute('data-saring'); gambar(); }; });
+  var elPeta = isi.querySelector('#peta');   // elemen milik gambar ini; gambar ulang sebelum Leaflet termuat membuat elemen baru
   muatLeafletHp().then(function (L) {
-    var el = $('#peta'); if (!el) return;
+    var el = elPeta; if (!el || !el.isConnected || el._leaflet_id) return;
     var peta = L.map(el, { zoomControl: true }).setView([-3.35, 121.0], 10);
     var lapisan = { 'Peta': L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }),
       'Satelit': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Citra © Esri' }) };
@@ -559,7 +574,7 @@ function rekapLaporan() {
 function gambarLaporan(isi) {
   var r = rekapLaporan(), tot = r.pasang + r.belum, pct = tot ? Math.round(r.pasang / tot * 100) : 0;
   var cip = function (k, l) { return '<button class="cip' + (S.periode === k ? ' aktif' : '') + '" data-periode="' + k + '">' + l + '</button>'; };
-  isi.innerHTML = '<h1>Laporan WO</h1><p class="sub">Material keluar sejak ' + esc(tglTampil(r.awal)) + (S.data.semuaVendor ? ' · semua vendor' : ' · ' + esc(S.data.pengguna.vendor)) + '</p>' +
+  isi.innerHTML = '<h1>Dashboard</h1><p class="sub">Material keluar sejak ' + esc(tglTampil(r.awal)) + (S.data.semuaVendor ? ' · semua vendor' : ' · ' + esc(S.data.pengguna.vendor)) + '</p>' +
     '<div class="cip-baris">' + cip('minggu', 'Minggu ini') + cip('bulan', 'Bulan ini') + cip('tahun', 'Tahun ini') + '</div>' +
     '<div class="ringkas"><div><small>WO diterima</small><b>' + angka(tot) + '</b></div><div class="hijau"><small>Terpasang</small><b>' + angka(r.pasang) + '</b></div><div class="merah"><small>Belum</small><b>' + angka(r.belum) + '</b></div></div>' +
     '<div class="panel"><table class="tabel"><thead><tr><th>Jenis transaksi</th><th>Terpasang</th><th>Belum</th><th>Total</th></tr></thead><tbody>' +
@@ -583,21 +598,243 @@ function gambarLaporan(isi) {
 
 /* ---------- Antrean ---------- */
 function gambarAntrean(isi) {
-  isi.innerHTML = '<h1>Antrean kiriman</h1><p class="sub">Laporan tersimpan di HP sampai berhasil terkirim ke MOTAHA</p>' + htmlPesan() +
+  isi.innerHTML = '<button class="kembali" id="kembali">‹ Kembali</button><h1>Antrean kiriman</h1><p class="sub">Laporan tersimpan di HP sampai berhasil terkirim ke MOTAHA</p>' + htmlPesan() +
     (S.antrean.length ? '<button class="tombol tombol-lebar" id="t-kirim-semua"' + (S.mengirim || !navigator.onLine ? ' disabled' : '') + '>' + (S.mengirim ? '<span class="putar"></span> Mengirim…' : 'Kirim sekarang') + '</button>' +
       S.antrean.map(function (x) {
         return '<div class="kartu"><div class="kartu-atas"><span>' + esc(jamTampil(x.dibuat)) + '</span><span class="tag ' + (x.status === 'ditolak' ? 'tag-tolak' : 'tag-tunggu') + '">' + (x.status === 'ditolak' ? 'Ditolak' : 'Menunggu') + '</span></div>' +
           '<div class="kartu-judul">' + esc(x.judul) + '</div><div class="kartu-ket">' + esc(x.muatan.agenda) + (x.pesan ? ' · ' + esc(x.pesan) : '') + '</div>' +
           (x.status === 'ditolak' ? '<button class="tombol tombol-kecil" data-hapus="' + esc(x.idAntre) + '" style="margin-top:8px">Hapus &amp; isi ulang</button>' : '') + '</div>';
       }).join('') : '<div class="kosong-daftar">Semua laporan sudah terkirim.</div>');
+  $('#kembali').onclick = function () { S.pesan = null; S.tab = S.tabSebelum || 'dash'; gambar(); window.scrollTo(0, 0); };
   var t = $('#t-kirim-semua'); if (t) t.onclick = kirimAntrean;
   Array.prototype.forEach.call(isi.querySelectorAll('[data-hapus]'), function (b) {
     b.onclick = async function () {
       var x = S.antrean.filter(function (y) { return y.idAntre === b.getAttribute('data-hapus'); })[0]; if (!x) return;
       await DB.hapus(x.idAntre); delete S.terkirim[x.muatan.agenda]; tulisLokal(KUNCI.terkirim, S.terkirim);
+      if (x.aksi === 'simpanAppBpbl') {
+        var m = x.muatan;
+        DB.taruh('bpbl-' + m.id, { id: m.id, tab: 2, noMeter: m.noMeter, noSeriMcb: m.noSeriMcb, catatan: m.catatan, namaTtd: m.namaTtd, koordinat: m.koordinat, akurasi: null, foto: m.foto || {}, ttd: m.ttd, petugas: m.petugas, tanggal: m.tanggal }).catch(function () {});
+        await muatAntrean(); toast('Isian BPBL dikembalikan ke form — perbaiki lalu simpan ulang.'); gambar(); return;
+      }
       DB.taruh('form-' + x.muatan.agenda, { agenda: x.muatan.agenda, koordinat: x.muatan.koordinat, akurasi: x.muatan.akurasi, foto: x.muatan.foto, sr: x.muatan.sr, ttd: x.muatan.ttd }).catch(function () {});
       await muatAntrean(); toast('Laporan dikembalikan ke WO — perbaiki lalu kirim ulang.'); gambar();
     };
+  });
+}
+
+/* ---------- BPBL › Pemasangan APP (Program Prioritas MOTAHA) ---------- */
+var BP_TAHAP = { wo: 'WO diterima', jalan: 'Dalam perjalanan', iml: 'IML', nidi: 'NIDI', slo: 'SLO', nyala: 'Nyala', remaja: 'Remaja' };
+var BP_ST = { lengkap: ['APP lengkap', 'tag-sudah'], draft: ['Belum lengkap', 'tag-tunggu'], belum: ['Belum diisi', 'tag-belum'], kirim: ['Menunggu kirim', 'tag-jalan'] };
+
+function bpAntre(id) { return S.antrean.filter(function (x) { return x.aksi === 'simpanAppBpbl' && x.muatan.id === id && x.status !== 'ditolak'; })[0] || null; }
+function bpStatus(k) { return bpAntre(k.id) ? 'kirim' : !k.app ? 'belum' : k.app.status === 'Lengkap' ? 'lengkap' : 'draft'; }
+function bpCari(id) { return ((S.bp.data && S.bp.data.kk) || []).filter(function (k) { return k.id === id; })[0] || null; }
+function bpKurang(a, f) {
+  var ada = function (lama, baru) { return !!(baru || String(lama || '').trim()); };
+  f = f || { foto: {} };
+  return [[ada(a.fotoKwh, f.foto.kwh), 'foto kWh meter'], [ada(a.noMeter, f.noMeter), 'no. meter'], [ada(a.fotoMcb, f.foto.mcb), 'foto MCB'], [ada(a.noSeriMcb, f.noSeriMcb), 'no. seri MCB'],
+    [ada(a.fotoSambungan, f.foto.sambungan), 'foto sambungan'], [ada(a.ttd, f.ttd), 'tanda tangan pelanggan']].filter(function (p) { return !p[0]; }).map(function (p) { return p[1]; });
+}
+
+async function muatBpbl(diam) {
+  if (S.bp.memuat || !navigator.onLine || !S.sesi || S.sesi.habis) return;
+  S.bp.memuat = true; if (!diam) gambar();
+  try { var d = await api('dataBpblHp'); S.bp.data = d; tulisLokal(KUNCI.bpbl, d); }
+  catch (e) { if (!diam || e.kode === 'VERSI') S.pesan = { jenis: 'galat', teks: e.message }; }
+  finally { S.bp.memuat = false; gambar(); }
+}
+
+function gambarBpbl(isi) {
+  if (S.bp.form) { gambarFormBpbl(isi); return; }
+  var d = S.bp.data;
+  if (!d) {
+    isi.innerHTML = htmlPesan() + '<h1>BPBL</h1><div class="panel"><p class="catatan">' + (S.bp.memuat ? '<span class="putar"></span> Memuat data BPBL…' : navigator.onLine ? 'Data BPBL belum dimuat.' : 'Sedang offline — data BPBL dimuat setelah ada sinyal.') + '</p></div>';
+    return;
+  }
+  var kk = d.kk.map(function (k) { k._st = bpStatus(k); return k; });
+  var n = function (st) { return kk.filter(function (k) { return k._st === st; }).length; };
+  var q = String(S.bp.q || '').toUpperCase().trim();
+  var tampil = kk.filter(function (k) {
+    if (S.bp.saring && k._st !== S.bp.saring) return false;
+    return !q || [k.nama, k.idDjk, k.nik, k.desa, k.kec, k.alamat].join(' ').toUpperCase().indexOf(q) !== -1;
+  });
+  var cip = function (k, l, j) { return '<button class="cip' + (S.bp.saring === k ? ' aktif' : '') + '" data-bp-s="' + k + '">' + l + (j !== undefined ? ' · ' + j : '') + '</button>'; };
+  isi.innerHTML = htmlPesan() + '<h1>BPBL</h1><p class="sub">Program Prioritas · form Pemasangan APP per KK' + (S.bp.memuat ? ' · <span class="putar"></span> memperbarui…' : '') + '</p>' +
+    '<div class="ringkas"><div><small>Total KK</small><b>' + angka(kk.length) + '</b></div><div class="hijau"><small>APP lengkap</small><b>' + angka(n('lengkap')) + '</b></div>' +
+    '<div class="merah"><small>Belum diisi</small><b>' + angka(n('belum')) + '</b></div></div>' +
+    '<div class="cip-baris">' + cip('', 'Semua') + cip('belum', 'Belum diisi', n('belum')) + cip('draft', 'Belum lengkap', n('draft')) + cip('lengkap', 'Lengkap', n('lengkap')) +
+    (n('kirim') ? cip('kirim', 'Menunggu kirim', n('kirim')) : '') + '</div>' +
+    '<div class="medan"><input id="bp-cari" type="search" placeholder="Cari nama, ID DJK, NIK, desa" value="' + esc(S.bp.q || '') + '" aria-label="Cari KK"></div>' +
+    (tampil.length ? tampil.map(function (k) {
+      var st = BP_ST[k._st];
+      return '<button class="baris" data-bp-id="' + esc(k.id) + '"><span class="teks"><b>' + esc(k.nama) + '</b><small>' + esc([[k.desa, k.kec].filter(Boolean).join(', ') || k.alamat, BP_TAHAP[k.tahap] || k.tahap].filter(Boolean).join(' · ')) + '</small>' +
+        '<small>' + esc(k.idDjk || 'NIK ' + k.nik) + (k.app && k.app.noMeter ? ' · meter ' + esc(k.app.noMeter) : '') + '</small></span><span class="tag ' + st[1] + '">' + st[0] + '</span></button>';
+    }).join('') : '<div class="kosong-daftar">Tidak ada KK yang cocok.</div>') +
+    '<p class="catatan">Sumber: ' + esc(d.file.nama) + ' (diperbarui ' + esc(d.file.diubah) + ') · data diambil ' + esc(jamTampil(d.diambil)) + '</p>' +
+    '<button class="tombol tombol-lebar" id="bp-muat"' + (S.bp.memuat || !navigator.onLine ? ' disabled' : '') + '>Perbarui data BPBL</button>';
+  Array.prototype.forEach.call(isi.querySelectorAll('[data-bp-s]'), function (b) { b.onclick = function () { S.bp.saring = b.getAttribute('data-bp-s'); gambar(); }; });
+  var c = $('#bp-cari'); c.oninput = function () { S.bp.q = c.value; var pos = c.selectionStart; gambar(); var c2 = $('#bp-cari'); c2.focus(); try { c2.setSelectionRange(pos, pos); } catch (e) {} };
+  $('#bp-muat').onclick = function () { muatBpbl(); };
+  Array.prototype.forEach.call(isi.querySelectorAll('[data-bp-id]'), function (b) { b.onclick = function () { bukaFormBpbl(b.getAttribute('data-bp-id')); }; });
+}
+
+async function bukaFormBpbl(id) {
+  var k = bpCari(id); if (!k) return;
+  var draf = null; try { draf = await DB.ambil('bpbl-' + id); } catch (e) { draf = null; }
+  var a = k.app || {}, py = (S.sesi && S.sesi.pengguna) || {};
+  S.bp.form = draf || { id: id, tab: 1, noMeter: a.noMeter || '', noSeriMcb: a.noSeriMcb || '', catatan: a.catatan || '', namaTtd: a.namaTtd || k.nama,
+    koordinat: a.koordinat || '', akurasi: null, foto: {}, ttd: null, petugas: a.petugas || py.nama || py.username || '', tanggal: a.tanggal || tanggalWita() };
+  S.pesan = null; gambar(); window.scrollTo(0, 0);
+}
+function simpanDrafBpbl() { var f = S.bp.form; if (f) DB.taruh('bpbl-' + f.id, f).catch(function () {}); }
+
+function gambarFormBpbl(isi) {
+  var f = S.bp.form, k = bpCari(f.id);
+  if (!k) { S.bp.form = null; gambar(); return; }
+  var a = k.app || {}, boleh = S.bp.data.bolehApp, antre = bpAntre(k.id);
+  var baris = function (l, v) { return v ? '<dt>' + esc(l) + '</dt><dd>' + v + '</dd>' : ''; };
+  var tab = '<div class="cip-baris" role="tablist"><button class="cip' + (f.tab === 1 ? ' aktif' : '') + '" role="tab" aria-selected="' + (f.tab === 1) + '" data-bp-tab="1">1 · Informasi Pelanggan</button>' +
+    '<button class="cip' + (f.tab === 2 ? ' aktif' : '') + '" role="tab" aria-selected="' + (f.tab === 2) + '" data-bp-tab="2">2 · APP</button></div>';
+  var lama = function (kol) { return a[kol] ? '<small class="bp-lama">✓ tersimpan</small>' : ''; };
+  var slot = function (key, label, kol) {
+    return '<div>' + htmlSlotFoto('bp-f-' + key, label, f.foto[key], true) + (f.foto[key] ? '' : lama(kol)) + '</div>';
+  };
+  var isiTab = f.tab === 1 ?
+    '<div class="panel"><b>Informasi pelanggan</b> <small class="catatan">(hanya lihat — data Dashboard Niaga)</small><dl class="rinci" style="margin-top:8px">' +
+      baris('Nama', esc(k.nama)) + baris('ID DJK', esc(k.idDjk || 'tidak tampil')) + baris('NIK', esc(k.nik)) + baris('Alamat', esc(k.alamat)) +
+      baris('Desa / kec.', esc([k.desa, k.kec].filter(Boolean).join(', '))) + baris('Sumber', esc(k.sumber)) + baris('Instalatir', esc(k.instalatir)) +
+      baris('Tahap', esc((BP_TAHAP[k.tahap] || k.tahap) + (k.tahapAsli && k.tahapAsli !== BP_TAHAP[k.tahap] ? ' (' + k.tahapAsli + ')' : ''))) +
+      baris('Titik Niaga', k.koord ? esc(k.koord) : '<span class="catatan">belum ada</span>') + '</dl></div>' +
+    '<button class="tombol tombol-lebar" id="bp-arah"' + (k.koord ? '' : ' disabled') + '>' + IKON.arah + ' Go to lokasi (Google Maps)</button>' +
+    (boleh ? '<button class="tombol-utama" id="bp-lanjut">Lanjut ke APP ›</button>' : '<p class="pesan pesan-info">Akun ini tidak bisa mengisi form Pemasangan APP.</p>') :
+    '<div class="panel">' +
+      '<div class="medan"><span class="label">kWh meter</span><div class="grid-foto">' + slot('kwh', 'Foto kWh meter', 'fotoKwh') + '</div></div>' +
+      '<div class="medan"><label for="bp-noMeter">No. meter <span class="wajib">*</span></label><input id="bp-noMeter" type="text" inputmode="numeric" autocomplete="off" value="' + esc(f.noMeter) + '"></div>' +
+      '<div class="medan"><span class="label">MCB</span><div class="grid-foto">' + slot('mcb', 'Foto MCB', 'fotoMcb') + '</div></div>' +
+      '<div class="medan"><label for="bp-noSeriMcb">No. seri MCB <span class="wajib">*</span></label><div class="bp-scan-baris"><input id="bp-noSeriMcb" type="text" autocomplete="off" value="' + esc(f.noSeriMcb) + '">' +
+        '<button type="button" class="tombol" id="bp-scan">▥ Scan</button></div><p class="catatan">Arahkan kamera ke barcode pada MCB, atau ketik manual.</p></div>' +
+      '<div class="medan"><span class="label">Sambungan</span><div class="grid-foto">' + slot('sambungan', 'Foto sambungan', 'fotoSambungan') + '</div></div>' +
+      '<div class="medan"><label for="bp-catatan">Catatan</label><textarea id="bp-catatan" rows="2">' + esc(f.catatan) + '</textarea></div>' +
+      '<div class="medan"><span class="label">Titik pemasangan</span>' +
+        (f.koordinat ? '<div class="gps-ok"><b>' + esc(f.koordinat) + '</b><span>' + (f.akurasi !== null && f.akurasi !== undefined ? '±' + f.akurasi + ' m ✓' : 'tersimpan') + '</span></div>' : '') +
+        '<button type="button" class="tombol" id="bp-gps" style="width:100%">' + IKON.peta + (f.koordinat ? ' Ambil ulang titik' : ' Ambil titik pemasangan') + '</button></div>' +
+      '<div class="medan"><label for="bp-namaTtd">Nama penanda tangan</label><input id="bp-namaTtd" type="text" value="' + esc(f.namaTtd) + '"></div>' +
+      '<div class="medan"><span class="label">Tanda tangan pelanggan <span class="wajib">*</span>' + (a.ttd && !f.ttd ? ' <small class="bp-lama">✓ tersimpan — tanda tangani ulang untuk mengganti</small>' : '') + '</span>' +
+        '<div class="ttd"><canvas id="ttd" aria-label="Kotak tanda tangan pelanggan"></canvas><button type="button" class="tombol-teks ttd-hapus" id="ttd-hapus">Hapus</button><small>' + esc(f.namaTtd || k.nama) + '</small></div></div>' +
+      '<button class="tombol-utama tombol-hijau" id="bp-simpan">Simpan Pemasangan APP</button>' +
+      '<p class="catatan" style="margin-top:8px">Boleh disimpan walau belum lengkap; status menjadi "APP lengkap" bila semua isian bertanda * terisi.</p></div>';
+  isi.innerHTML = '<button class="kembali" id="kembali">‹ Daftar KK BPBL</button><h1>Pemasangan APP</h1><p class="sub">' + esc(k.nama) + ' · ' + esc(k.idDjk || 'NIK ' + k.nik) + ' · ' +
+    '<span class="tag ' + BP_ST[bpStatus(k)][1] + '">' + BP_ST[bpStatus(k)][0] + '</span></p>' + htmlPesan() +
+    (antre ? '<div class="pesan pesan-info">Isian KK ini sedang menunggu terkirim (ikon antrean di kanan atas). Simpan lagi akan menambah kiriman baru.</div>' : '') + tab + isiTab;
+  var baca = function () { ['noMeter', 'noSeriMcb', 'catatan', 'namaTtd'].forEach(function (x) { var el = $('#bp-' + x); if (el) f[x] = el.value; }); };
+  $('#kembali').onclick = function () { baca(); simpanDrafBpbl(); S.bp.form = null; S.pesan = null; gambar(); };
+  Array.prototype.forEach.call(isi.querySelectorAll('[data-bp-tab]'), function (b) { b.onclick = function () { baca(); f.tab = +b.getAttribute('data-bp-tab'); simpanDrafBpbl(); gambar(); window.scrollTo(0, 0); }; });
+  if (f.tab === 1) {
+    if (k.koord) $('#bp-arah').onclick = function () { window.open(urlArah(k.koord), '_blank', 'noopener'); };
+    if ($('#bp-lanjut')) $('#bp-lanjut').onclick = function () { f.tab = 2; simpanDrafBpbl(); gambar(); window.scrollTo(0, 0); };
+    return;
+  }
+  ['noMeter', 'noSeriMcb', 'catatan', 'namaTtd'].forEach(function (x) { var el = $('#bp-' + x); el.oninput = function () { f[x] = el.value; simpanDrafBpbl(); }; });
+  [['kwh', 'Foto kWh meter'], ['mcb', 'Foto MCB'], ['sambungan', 'Foto sambungan']].forEach(function (s) {
+    pasangSlotFoto('bp-f-' + s[0], s[1] + ' · BPBL ' + k.nama, function (x) { baca(); f.foto[s[0]] = x; simpanDrafBpbl(); gambar(); });
+  });
+  $('#bp-scan').onclick = function () {
+    baca(); scanBarcode('Scan barcode No. seri MCB').then(function (kode) { if (!kode) return; f.noSeriMcb = kode; simpanDrafBpbl(); var el = $('#bp-noSeriMcb'); if (el) el.value = kode; toast('No. seri MCB terbaca: ' + kode); });
+  };
+  $('#bp-gps').onclick = function () {
+    var t = this; if (t.disabled) return; baca(); t.disabled = true; t.innerHTML = '<span class="putar"></span> Mencari lokasi…';
+    cariLokasiAkurat(60000, function (x) { t.innerHTML = '<span class="putar"></span> GPS ±' + x + ' m (target ≤ ' + AKURASI_MAKS + ' m)…'; })
+      .then(function (l) { f.koordinat = l.koordinat; f.akurasi = l.akurasi; simpanDrafBpbl(); gambar(); })
+      .catch(function (e) { toast(e.message); gambar(); });
+  };
+  pasangTtd(f);
+  $('#bp-simpan').onclick = function () { baca(); kirimFormBpbl(k); };
+}
+
+async function kirimFormBpbl(k) {
+  var f = S.bp.form, a = k.app || {}, kurang = bpKurang(a, f);
+  var ada = f.noMeter || f.noSeriMcb || f.catatan || f.ttd || Object.keys(f.foto).length || f.koordinat;
+  if (!ada && !k.app) { S.pesan = { jenis: 'galat', teks: 'Isi minimal satu foto atau nomor sebelum menyimpan.' }; gambar(); window.scrollTo(0, 0); return; }
+  if (!confirm('Simpan Pemasangan APP untuk ' + k.nama + '?' + (kurang.length ? '\n\nBelum lengkap: ' + kurang.join(', ') + '.' : ''))) return;
+  var foto = {}; Object.keys(f.foto).forEach(function (x) { foto[x] = { mime: f.foto[x].mime, data: f.foto[x].data }; });
+  var item = { idAntre: 'B' + Date.now().toString(36) + hex(3), aksi: 'simpanAppBpbl', dibuat: new Date().toISOString(), judul: 'BPBL · ' + k.nama,
+    muatan: { agenda: 'BPBL ' + (k.idDjk || 'NIK ' + k.nik), id: k.id, idDjk: k.idDjk, nama: k.nama, nik: k.nik, alamat: k.alamat, noHp: a.noHp || '', tanggal: f.tanggal || tanggalWita(),
+      petugas: f.petugas, koordinat: f.koordinat || a.koordinat || '', noMeter: f.noMeter, noSeriMcb: f.noSeriMcb, catatan: f.catatan, namaTtd: f.namaTtd, foto: foto, ttd: f.ttd } };
+  try { await DB.simpan(item); } catch (e) { S.pesan = { jenis: 'galat', teks: 'Gagal menyimpan di HP: ' + e.message }; gambar(); return; }
+  DB.taruh('bpbl-' + k.id, null).catch(function () {});
+  S.bp.form = null;
+  S.pesan = { jenis: 'ok', teks: 'Pemasangan APP ' + k.nama + ' disimpan' + (navigator.onLine ? ' dan sedang dikirim.' : ' di HP — dikirim saat ada sinyal.') + (kurang.length ? ' Belum lengkap: ' + kurang.join(', ') + '.' : '') };
+  await muatAntrean(); gambar(); window.scrollTo(0, 0); kirimAntrean();
+}
+
+/* ---------- Pindai barcode (No. seri MCB) ---------- */
+/** BarcodeDetector bawaan HP bila ada; selain itu pustaka ZXing (zxing.min.js, ikut di aplikasi). Hasil Promise<string|null>. */
+function muatZxing() {
+  if (window.ZXing && window.ZXing.BrowserMultiFormatReader) return Promise.resolve(window.ZXing);
+  if (S._zx) return S._zx;
+  S._zx = new Promise(function (ok, gagal) {
+    var js = document.createElement('script'); js.src = 'zxing.min.js';
+    js.onload = function () { window.ZXing ? ok(window.ZXing) : gagal(new Error('Pemindai barcode tidak termuat.')); };
+    js.onerror = function () { S._zx = null; gagal(new Error('Pemindai barcode tidak bisa dimuat.')); };
+    document.head.appendChild(js);
+  });
+  return S._zx;
+}
+function scanBarcode(judul) {
+  return new Promise(function (selesai) {
+    var t = document.createElement('div'), aliran = null, pembaca = null, berhenti = false, raf = 0;
+    t.className = 'pindai'; t.setAttribute('role', 'dialog'); t.setAttribute('aria-modal', 'true'); t.setAttribute('aria-label', judul);
+    t.innerHTML = '<div class="pindai-kepala"><b>' + esc(judul) + '</b><button type="button" class="tombol-ikon" aria-label="Tutup">✕</button></div>' +
+      '<div class="pindai-bidik"><video playsinline muted></video></div><p class="pindai-status">Menyalakan kamera…</p>' +
+      '<div class="pindai-aksi"><label class="tombol">' + IKON.kamera + ' Baca dari foto<input type="file" accept="image/*" capture="environment" hidden></label></div>';
+    document.body.appendChild(t);
+    var video = t.querySelector('video'), status = t.querySelector('.pindai-status');
+    var tutup = function (kode) {
+      if (berhenti) return; berhenti = true; cancelAnimationFrame(raf);
+      try { if (pembaca) pembaca.reset(); } catch (e) {}
+      if (aliran) aliran.getTracks().forEach(function (x) { x.stop(); });
+      t.remove(); window.removeEventListener('popstate', balik); selesai(kode || null);
+    };
+    var balik = function () { tutup(null); };
+    window.addEventListener('popstate', balik);
+    t.querySelector('.tombol-ikon').onclick = function () { tutup(null); };
+    var dapat = function (kode) { kode = String(kode || '').trim(); if (!kode || berhenti) return; if (navigator.vibrate) navigator.vibrate(80); tutup(kode); };
+    var adaDetektor = 'BarcodeDetector' in window;
+    var detektor = function () {
+      return window.BarcodeDetector.getSupportedFormats ? window.BarcodeDetector.getSupportedFormats().then(function (f) { return new window.BarcodeDetector({ formats: f }); }) : Promise.resolve(new window.BarcodeDetector());
+    };
+    t.querySelector('input[type=file]').onchange = function () {
+      var b = this.files && this.files[0]; if (!b) return;
+      status.textContent = 'Membaca foto…';
+      var url = URL.createObjectURL(b);
+      (adaDetektor ? detektor().then(function (d) { return createImageBitmap(b).then(function (img) { return d.detect(img); }).then(function (h) { if (!h.length) throw new Error('kosong'); return h[0].rawValue; }); }) :
+        muatZxing().then(function (Z) { return new Z.BrowserMultiFormatReader().decodeFromImageUrl(url).then(function (h) { return h.getText(); }); }))
+        .then(function (kode) { URL.revokeObjectURL(url); dapat(kode); })
+        .catch(function () { URL.revokeObjectURL(url); status.textContent = 'Barcode tidak terbaca dari foto — foto lebih dekat & terang, atau ketik manual.'; });
+    };
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { status.textContent = 'Kamera langsung tidak tersedia — gunakan "Baca dari foto".'; return; }
+    var batasan = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
+    var galatKamera = function (e) { if (!berhenti) status.textContent = (e && e.name === 'NotAllowedError' ? 'Izin kamera ditolak' : 'Kamera tidak bisa dibuka') + ' — gunakan "Baca dari foto" atau ketik manual.'; };
+    var siap = function () { if (!berhenti) status.textContent = 'Arahkan kotak hijau ke barcode No. seri MCB…'; };
+    if (adaDetektor) {
+      navigator.mediaDevices.getUserMedia(batasan).then(function (s) {
+        if (berhenti) { s.getTracks().forEach(function (x) { x.stop(); }); return; }
+        aliran = s; video.srcObject = s; return video.play();
+      }).then(function () {
+        if (berhenti) return; siap();
+        return detektor().then(function (d) {
+          var putar = function () { if (berhenti) return; d.detect(video).then(function (h) { if (h.length) dapat(h[0].rawValue); else raf = requestAnimationFrame(putar); }).catch(function () { raf = requestAnimationFrame(putar); }); };
+          putar();
+        });
+      }).catch(galatKamera);
+    } else {
+      muatZxing().then(function (Z) {
+        if (berhenti) return;
+        pembaca = new Z.BrowserMultiFormatReader();
+        video.addEventListener('playing', siap, { once: true });
+        return pembaca.decodeFromConstraints(batasan, video, function (h) { if (h) dapat(h.getText()); });
+      }).catch(function (e) { if (e && /dimuat|termuat/.test(e.message || '')) { if (!berhenti) status.textContent = e.message + ' Gunakan "Baca dari foto" atau ketik manual.'; } else galatKamera(e); });
+    }
   });
 }
 
@@ -606,7 +843,7 @@ async function mulai() {
   terapkanTema();
   var dariKonfig = String(window.MOTAHA_API || '');
   S.api = /^https?:\/\//.test(dariKonfig) ? dariKonfig : (bacaLokal(KUNCI.api) || '');
-  S.sesi = bacaLokal(KUNCI.sesi); S.data = bacaLokal(KUNCI.data); S.terkirim = bacaLokal(KUNCI.terkirim) || {};
+  S.sesi = bacaLokal(KUNCI.sesi); S.data = bacaLokal(KUNCI.data); S.bp.data = bacaLokal(KUNCI.bpbl); S.terkirim = bacaLokal(KUNCI.terkirim) || {};
   await muatAntrean();
   periksaJam();
   gambar();
@@ -614,7 +851,7 @@ async function mulai() {
   window.addEventListener('online', function () { gambar(); muatData(true); kirimAntrean(); });
   window.addEventListener('offline', function () { gambar(); });
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState !== 'visible') { simpanFormNanti(); return; }
+    if (document.visibilityState !== 'visible') { simpanFormNanti(); simpanDrafBpbl(); return; }
     periksaJam(); kirimAntrean();
     var umur = S.data && S.data.diambil ? Date.now() - new Date(S.data.diambil).getTime() : Infinity;
     if (navigator.onLine && S.sesi && !S.sesi.habis && !(umur < 120000)) muatData(true);
