@@ -1,6 +1,6 @@
 /* Service worker aplikasi HP PB/PD Kolut: menyimpan berkas aplikasi agar bisa dibuka tanpa sinyal.
  * Data (permintaan ke Apps Script) tidak lewat sini — antrean kiriman dikelola app.js di IndexedDB. */
-var VERSI = '2026-10-18.2';
+var VERSI = '2026-10-18.3';
 var CACHE = 'motaha-pbpd-' + VERSI;
 var BERKAS = ['./', 'index.html', 'app.js', 'exif.js', 'zxing.min.js', 'konfigurasi.js', 'manifest.webmanifest', 'ikon-192.png', 'ikon-512.png', 'ikon-maskable-512.png', 'ikon-apple-180.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(BERKAS); })); });

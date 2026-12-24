@@ -4,11 +4,11 @@
  * - Lapor Terpasang disimpan dulu di HP (IndexedDB), dikirim saat ada sinyal; ID buatan HP (idKlien) mencegah dobel.
  * - Masuk hanya pukul 06.00–18.00 WITA (role Petugas PB/PD); di luar jam aplikasi keluar otomatis.
  * - Sebelum bekerja tiap hari: kesiapan (kondisi sehat + foto memakai APD lengkap).
- * - Menu BPBL: form Pemasangan APP per KK (foto kWh/MCB/sambungan, no. meter, no. seri MCB + scan barcode, tanda tangan pelanggan).
+ * - Menu BPBL: form Pemasangan APP per KK (foto kWh/MCB/sambungan, no. meter, no. seri MCB + scan QR / barcode, tanda tangan pelanggan).
  */
 'use strict';
 
-var VERSI_PWA = '2026-10-18.2';
+var VERSI_PWA = '2026-10-18.3';
 var VERSI_SERVER_MIN = '2026-10-18.188';
 var KUNCI = { api: 'pbpd-api', sesi: 'pbpd-sesi', data: 'pbpd-data', tema: 'pbpd-tema', user: 'pbpd-user-terakhir', simpanSandi: 'pbpd-simpan-sandi', terkirim: 'pbpd-terkirim', bpbl: 'pbpd-bpbl' };
 var ZONA = 'Asia/Makassar';
@@ -712,7 +712,7 @@ function gambarFormBpbl(isi) {
       '<div class="medan"><label for="bp-noMeter">No. meter <span class="wajib">*</span></label><input id="bp-noMeter" type="text" inputmode="numeric" autocomplete="off" value="' + esc(f.noMeter) + '"></div>' +
       '<div class="medan"><span class="label">MCB</span><div class="grid-foto">' + slot('mcb', 'Foto MCB', 'fotoMcb') + '</div></div>' +
       '<div class="medan"><label for="bp-noSeriMcb">No. seri MCB <span class="wajib">*</span></label><div class="bp-scan-baris"><input id="bp-noSeriMcb" type="text" autocomplete="off" value="' + esc(f.noSeriMcb) + '">' +
-        '<button type="button" class="tombol" id="bp-scan">▥ Scan</button></div><p class="catatan">Arahkan kamera ke barcode pada MCB, atau ketik manual.</p></div>' +
+        '<button type="button" class="tombol" id="bp-scan">▥ Scan QR Barcode</button></div><p class="catatan">Arahkan kamera ke QR code / barcode pada MCB, atau ketik manual.</p></div>' +
       '<div class="medan"><span class="label">Sambungan</span><div class="grid-foto">' + slot('sambungan', 'Foto sambungan', 'fotoSambungan') + '</div></div>' +
       '<div class="medan"><label for="bp-catatan">Catatan</label><textarea id="bp-catatan" rows="2">' + esc(f.catatan) + '</textarea></div>' +
       '<div class="medan"><span class="label">Titik pemasangan</span>' +
@@ -739,7 +739,7 @@ function gambarFormBpbl(isi) {
     pasangSlotFoto('bp-f-' + s[0], s[1] + ' · BPBL ' + k.nama, function (x) { baca(); f.foto[s[0]] = x; simpanDrafBpbl(); gambar(); });
   });
   $('#bp-scan').onclick = function () {
-    baca(); scanBarcode('Scan barcode No. seri MCB').then(function (kode) { if (!kode) return; f.noSeriMcb = kode; simpanDrafBpbl(); var el = $('#bp-noSeriMcb'); if (el) el.value = kode; toast('No. seri MCB terbaca: ' + kode); });
+    baca(); scanBarcode('Scan QR Barcode No. seri MCB').then(function (kode) { if (!kode) return; f.noSeriMcb = kode; simpanDrafBpbl(); var el = $('#bp-noSeriMcb'); if (el) el.value = kode; toast('No. seri MCB terbaca: ' + kode); });
   };
   $('#bp-gps').onclick = function () {
     var t = this; if (t.disabled) return; baca(); t.disabled = true; t.innerHTML = '<span class="putar"></span> Mencari lokasi…';
@@ -810,12 +810,12 @@ function scanBarcode(judul) {
       (adaDetektor ? detektor().then(function (d) { return createImageBitmap(b).then(function (img) { return d.detect(img); }).then(function (h) { if (!h.length) throw new Error('kosong'); return h[0].rawValue; }); }) :
         muatZxing().then(function (Z) { return new Z.BrowserMultiFormatReader().decodeFromImageUrl(url).then(function (h) { return h.getText(); }); }))
         .then(function (kode) { URL.revokeObjectURL(url); dapat(kode); })
-        .catch(function () { URL.revokeObjectURL(url); status.textContent = 'Barcode tidak terbaca dari foto — foto lebih dekat & terang, atau ketik manual.'; });
+        .catch(function () { URL.revokeObjectURL(url); status.textContent = 'QR / barcode tidak terbaca dari foto — foto lebih dekat & terang, atau ketik manual.'; });
     };
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { status.textContent = 'Kamera langsung tidak tersedia — gunakan "Baca dari foto".'; return; }
     var batasan = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
     var galatKamera = function (e) { if (!berhenti) status.textContent = (e && e.name === 'NotAllowedError' ? 'Izin kamera ditolak' : 'Kamera tidak bisa dibuka') + ' — gunakan "Baca dari foto" atau ketik manual.'; };
-    var siap = function () { if (!berhenti) status.textContent = 'Arahkan kotak hijau ke barcode No. seri MCB…'; };
+    var siap = function () { if (!berhenti) status.textContent = 'Arahkan kotak hijau ke QR code / barcode No. seri MCB…'; };
     if (adaDetektor) {
       navigator.mediaDevices.getUserMedia(batasan).then(function (s) {
         if (berhenti) { s.getTracks().forEach(function (x) { x.stop(); }); return; }
