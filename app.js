@@ -8,7 +8,7 @@
  */
 'use strict';
 
-var VERSI_PWA = '2026-10-18.3';
+var VERSI_PWA = '2026-10-18.4';
 var VERSI_SERVER_MIN = '2026-10-18.188';
 var KUNCI = { api: 'pbpd-api', sesi: 'pbpd-sesi', data: 'pbpd-data', tema: 'pbpd-tema', user: 'pbpd-user-terakhir', simpanSandi: 'pbpd-simpan-sandi', terkirim: 'pbpd-terkirim', bpbl: 'pbpd-bpbl' };
 var ZONA = 'Asia/Makassar';
@@ -408,19 +408,21 @@ function gambarDaftar(isi) {
   if (!g) { S.jenis = null; gambarWo(isi); return; }
   isi.innerHTML = '<button class="kembali" id="kembali">‹ WO PB/PD</button><h1>' + esc(g.jenis) + '</h1><p class="sub">' + angka(g.wo.length) + ' WO · urut durasi terlama</p>' +
     g.wo.map(function (w) {
-      return '<button class="baris" data-agenda="' + esc(w.agenda) + '">' + htmlDurasi(w.durasi) + '<span class="teks"><b>' + esc(w.nama || '—') + '</b><small>' + esc(w.agenda) + ' · ' + esc(w.alamat) + '</small></span>' +
+      return '<button class="baris" data-agenda="' + esc(w.agenda) + '">' + htmlDurasi(w.durasi) + '<span class="teks"><b>' + esc(w.nama || '—') + '</b>' + (w.ds ? '<span class="baris-ds">' + tagDs(w) + '</span>' : '') + '<small>' + esc(w.agenda) + ' · ' + esc(w.alamat) + '</small></span>' +
         '<span class="tag">' + esc(w.status) + '</span></button>';
     }).join('');
   $('#kembali').onclick = function () { S.pesan = null; S.jenis = null; gambar(); };
   Array.prototype.forEach.call(isi.querySelectorAll('[data-agenda]'), function (el) { el.onclick = function () { S.pesan = null; S.agenda = el.getAttribute('data-agenda'); gambar(); window.scrollTo(0, 0); }; });
 }
+/** Tanda permohonan program Digitalisasi Sekolah (w.ds = {s: sekolah, n: NPSN}) — sama dengan sub menu Daftar Tunggu MOTAHA. */
+function tagDs(w) { return w && w.ds ? ' <span class="tag-ds" title="' + esc('Program Digitalisasi Sekolah' + (w.ds.s ? ' — ' + w.ds.s : '') + (w.ds.n ? ' (NPSN ' + w.ds.n + ')' : '')) + '">🏫 Digitalisasi Sekolah</span>' : ''; }
 function htmlInfoAgenda(w) {
   var baris = function (l, v) { return v ? '<dt>' + l + '</dt><dd>' + v + '</dd>' : ''; };
   return '<div class="panel"><dl class="rinci">' + baris('Jenis', esc(w.jenis) + (w.daya ? ' · ' + angka(w.daya) + ' VA' : '') + (w.tarif ? ' ' + esc(w.tarif) : '')) +
     baris('Daya lama', w.dayaLama ? angka(w.dayaLama) + ' VA ' + esc(w.tarifLama || '') : '') + baris('No. agenda', esc(w.agenda)) + baris('IDPEL', esc(w.idpel)) +
     baris('Alamat', esc(w.alamat)) + baris('No. HP', w.hp ? '<a href="tel:' + esc(w.hp.replace(/[^0-9+]/g, '')) + '">' + esc(w.hp) + '</a>' : '') +
     baris('Koordinat', w.koordinat ? esc(w.koordinat) + (w.ketKonf || w.konfPada ? '<small class="catatan" style="display:block">' + (w.konfPada ? 'dikonfirmasi ' + esc(tglTampil(w.konfPada)) : '') + (w.ketKonf ? ' · "' + esc(w.ketKonf) + '"' : '') + '</small>' : '') : '<span class="catatan">belum dikonfirmasi</span>') +
-    baris('Status AP2T', esc(w.status)) + '</dl></div>' +
+    baris('Status AP2T', esc(w.status)) + (w.ds ? baris('Program', 'Digitalisasi Sekolah' + (w.ds.s ? ' · ' + esc(w.ds.s) : '') + (w.ds.n ? ' (NPSN ' + esc(w.ds.n) + ')' : '')) : '') + '</dl></div>' +
     '<div class="panel"><b>Material diterima · ' + esc(tglTampil(w.keluar)) + ' (' + angka(w.durasi) + ' hari)</b><dl class="rinci" style="margin-top:8px">' +
     (w.material.length ? w.material.map(function (m) { return '<dt>' + esc(m.nama) + '</dt><dd>' + angka(m.jumlah) + ' ' + esc(m.satuan || '') + (m.sr ? ' · SR' : '') + '</dd>'; }).join('') : '<dt>Rincian</dt><dd>—</dd>') +
     baris('Penerima', esc(w.penerima)) + '</dl></div>';
@@ -428,7 +430,7 @@ function htmlInfoAgenda(w) {
 function gambarDetail(isi) {
   var w = cariWo(S.agenda);
   if (!w || S.terkirim[w.agenda]) { S.agenda = null; gambar(); return; }
-  isi.innerHTML = '<button class="kembali" id="kembali">‹ ' + esc(S.jenis || 'WO PB/PD') + '</button><h1>' + esc(w.nama || '—') + '</h1><p class="sub">' + esc(w.agenda) + '</p>' + htmlInfoAgenda(w) +
+  isi.innerHTML = '<button class="kembali" id="kembali">‹ ' + esc(S.jenis || 'WO PB/PD') + '</button><h1>' + esc(w.nama || '—') + '</h1><p class="sub">' + esc(w.agenda) + tagDs(w) + '</p>' + htmlInfoAgenda(w) +
     '<button class="tombol tombol-lebar" id="t-arah"' + (w.koordinat ? '' : ' disabled') + '>' + IKON.arah + ' Go to lokasi (Google Maps)</button>' +
     (w.koordinat ? '' : '<p class="catatan" style="margin:-4px 0 10px">Titik koordinat belum dikonfirmasi — Go to tidak tersedia.</p>') +
     '<button class="tombol-utama" id="t-lapor">✓ Lapor Terpasang</button>';
@@ -545,7 +547,7 @@ function kartuPeta(w) {
   var k = $('#peta-kartu'); if (!k) return;
   var j = S.posisi ? jarakMeter(S.posisi, w.koordinat) : null;
   k.hidden = false;
-  k.innerHTML = '<div class="baris-kartu">' + htmlDurasi(w.durasi) + '<span class="teks"><b>' + esc(w.nama) + '</b><small>' + esc(w.jenis) + ' · ' + esc(w.alamat) + (j !== null ? ' · ' + teksJarak(j) : '') + '</small></span>' +
+  k.innerHTML = '<div class="baris-kartu">' + htmlDurasi(w.durasi) + '<span class="teks"><b>' + esc(w.nama) + '</b>' + (w.ds ? '<span class="baris-ds">' + tagDs(w) + '</span>' : '') + '<small>' + esc(w.jenis) + ' · ' + esc(w.alamat) + (j !== null ? ' · ' + teksJarak(j) : '') + '</small></span>' +
     '<button class="tombol-ikon-kecil" id="pk-tutup" aria-label="Tutup">✕</button></div>' +
     '<div class="dua-tombol"><button class="tombol" id="pk-detail">Detail</button><button class="tombol-utama" id="pk-arah">' + IKON.arah + ' Go to</button></div>';
   $('#pk-tutup').onclick = function () { k.hidden = true; };
