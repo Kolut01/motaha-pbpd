@@ -8,7 +8,7 @@
  */
 'use strict';
 
-var VERSI_PWA = '2026-10-18.5';
+var VERSI_PWA = '2026-10-18.6';
 var VERSI_SERVER_MIN = '2026-10-18.188';
 var KUNCI = { api: 'pbpd-api', sesi: 'pbpd-sesi', data: 'pbpd-data', tema: 'pbpd-tema', user: 'pbpd-user-terakhir', simpanSandi: 'pbpd-simpan-sandi', terkirim: 'pbpd-terkirim', bpbl: 'pbpd-bpbl' };
 var ZONA = 'Asia/Makassar';
@@ -21,7 +21,7 @@ var S = {
   api: '', sesi: null, data: null, antrean: [], tab: 'dash', tabSebelum: 'dash', jenis: null, agenda: null, form: null, mengirim: false, memuatData: false,
   pesan: null, lembar: false, istirahat: null, pembaruan: null, perluSiap: false, siap: null, saringPeta: '', periode: 'bulan', terkirim: {}, pasang: null,
   bp: { data: null, saring: '', q: '', form: null, memuat: false },
-  cari: {}, rute: false, ruteJenis: '', ruteQ: '', ruteUtama: false, lokRute: null
+  cari: {}, wa: null, rute: false, ruteJenis: '', ruteQ: '', ruteUtama: false, lokRute: null
 };
 
 var IKON = {
@@ -223,7 +223,7 @@ function gambar() {
     tombolNav('bpbl', 'BPBL', IKON.bpbl, 0) + '</div></nav>' + (S.lembar ? htmlMenu() : '');
   pasangKepala();
   Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
-    b.onclick = function () { S.pesan = null; var t = b.getAttribute('data-tab'); if (S.tab === t) { S.jenis = null; S.agenda = null; S.form = null; S.rute = false; if (t === 'bpbl' && S.bp.form) { simpanDrafBpbl(); S.bp.form = null; } } S.tab = t; gambar(); window.scrollTo(0, 0);
+    b.onclick = function () { S.pesan = null; var t = b.getAttribute('data-tab'); if (S.tab === t) { S.jenis = null; S.agenda = null; S.form = null; S.rute = false; S.wa = null; if (t === 'bpbl' && S.bp.form) { simpanDrafBpbl(); S.bp.form = null; } } S.tab = t; gambar(); window.scrollTo(0, 0);
       if (t === 'bpbl') { var umur = S.bp.data && S.bp.data.diambil ? Date.now() - new Date(S.bp.data.diambil).getTime() : Infinity; if (!(umur < 300000)) muatBpbl(!!S.bp.data); } };
   });
   if (S.lembar) pasangMenu();
@@ -234,7 +234,7 @@ function gambar() {
     isi.innerHTML = htmlPesan() + '<div class="panel"><p class="catatan">' + (S.memuatData ? '<span class="putar"></span> Memuat WO…' : navigator.onLine ? 'Data WO belum dimuat.' : 'Sedang offline — WO dimuat setelah ada sinyal.') + '</p></div>';
     return;
   }
-  if (S.tab === 'wo') { if (S.form) gambarForm(isi); else if (S.agenda) gambarDetail(isi); else if (S.rute) gambarRute(isi); else if (S.jenis) gambarDaftar(isi); else gambarWo(isi); }
+  if (S.tab === 'wo') { if (S.form) gambarForm(isi); else if (S.wa) gambarWa(isi); else if (S.agenda) gambarDetail(isi); else if (S.rute) gambarRute(isi); else if (S.jenis) gambarDaftar(isi); else gambarWo(isi); }
   else gambarDashboard(isi);
 }
 /** Dashboard = laporan WO (periode, rekap per jenis) + peta WO dalam satu halaman. */
@@ -593,10 +593,67 @@ function gambarDetail(isi) {
   isi.innerHTML = '<button class="kembali" id="kembali">‹ ' + esc(S.rute ? 'Rekomendasi Rute' : S.jenis || 'WO PB/PD') + '</button><h1>' + esc(w.nama || '—') + '</h1><p class="sub">' + esc(w.agenda) + tagDs(w) + '</p>' + htmlInfoAgenda(w) +
     '<button class="tombol tombol-lebar" id="t-arah"' + (w.koordinat ? '' : ' disabled') + '>' + IKON.arah + ' Go to lokasi (Google Maps)</button>' +
     (w.koordinat ? '' : '<p class="catatan" style="margin:-4px 0 10px">Titik koordinat belum dikonfirmasi — Go to tidak tersedia.</p>') +
+    '<button class="tombol tombol-lebar tombol-wa" id="t-wa"' + (nomorWa(w.hp) ? '' : ' disabled') + '>' + IKON.telp + ' Konfirmasi kedatangan via WhatsApp</button>' +
+    (nomorWa(w.hp) ? '' : '<p class="catatan" style="margin:-4px 0 10px">No. HP pelanggan belum ada — konfirmasi WA tidak tersedia.</p>') +
     '<button class="tombol-utama" id="t-lapor">✓ Lapor Terpasang</button>';
   $('#kembali').onclick = function () { S.pesan = null; S.agenda = null; gambar(); };
+  if (nomorWa(w.hp)) $('#t-wa').onclick = function () { S.pesan = null; S.wa = { agenda: w.agenda, hari: 'ini', jam: '', teks: null }; gambar(); window.scrollTo(0, 0); };
   if (w.koordinat) $('#t-arah').onclick = function () { window.open(urlArah(w.koordinat), '_blank', 'noopener'); };
   $('#t-lapor').onclick = async function () { S.pesan = null; await bukaForm(w.agenda); };
+}
+
+/* ---------- Konfirmasi kedatangan ke pelanggan (draf WhatsApp) ---------- */
+/** 08xx / +62xx / 62xx -> 62xx (format wa.me); null bila bukan nomor HP. */
+function nomorWa(hp) {
+  var n = String(hp || '').split(/[\/,;]/)[0].replace(/\D/g, '');
+  if (/^0/.test(n)) n = '62' + n.slice(1); else if (/^8/.test(n)) n = '62' + n;
+  return /^628\d{7,12}$/.test(n) ? n : null;
+}
+function salamWaktu() { var h = jamWita(); return h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam'; }
+function jenisKategori(w) { var j = String(w.jenis || '').toLowerCase(); return /ubah|perubahan|tambah daya/.test(j) ? 'pd' : /baru|pasang/.test(j) ? 'pb' : 'lain'; }
+function draftKonfirmasiWa(w, k) {
+  var py = (S.sesi && S.sesi.pengguna) || {}, vendor = S.data && S.data.pengguna && !S.data.semuaVendor ? S.data.pengguna.vendor : '';
+  var kat = jenisKategori(w), daya = w.daya ? angka(w.daya) + ' VA' : '', lama = w.dayaLama ? angka(w.dayaLama) + ' VA' : '';
+  var sapa = w.ds && w.ds.s ? 'Bapak/Ibu Kepala Sekolah ' + w.ds.s : 'Bapak/Ibu ' + (w.nama || 'Pelanggan');
+  var kerja = kat === 'pd' ? '*Perubahan Daya*' + (lama && daya ? ' dari ' + lama + ' menjadi ' + daya : daya ? ' menjadi ' + daya : '') :
+    kat === 'pb' ? '*Pasang Baru* listrik' + (daya ? ' daya ' + daya : '') : '*' + (w.jenis || 'penyambungan') + '*' + (daya ? ' daya ' + daya : '');
+  var tgl = new Date(Date.now() + (k.hari === 'besok' ? 86400000 : 0)).toLocaleDateString('id-ID', { timeZone: ZONA, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  var L = [salamWaktu() + ' ' + sapa + ',', '',
+    'Kami dari *PLN ULP Kolaka Utara* ingin menginformasikan bahwa petugas PLN akan datang ke lokasi Bapak/Ibu untuk melakukan penyambungan ' + kerja + '.', '',
+    '• No. Agenda: ' + w.agenda];
+  if (w.idpel) L.push('• IDPEL: ' + w.idpel);
+  if (w.ds && w.ds.s) L.push('• Program: Digitalisasi Sekolah' + (w.ds.n ? ' (NPSN ' + w.ds.n + ')' : ''));
+  if (w.alamat) L.push('• Alamat: ' + w.alamat);
+  L.push('• Jadwal: ' + (k.hari === 'besok' ? 'besok, ' : 'hari ini, ') + tgl + (k.jam ? ', sekitar pukul ' + k.jam.replace(':', '.') + ' WITA' : ''));
+  L.push('• Petugas: ' + (py.nama || py.username || 'Petugas PLN') + (vendor ? ' (' + vendor + ')' : ''));
+  L.push('', 'Mohon Bapak/Ibu atau perwakilan dapat berada di lokasi saat petugas datang.');
+  if (kat === 'pd') L.push('Selama pekerjaan, aliran listrik di lokasi akan dipadamkan sementara. Mohon matikan peralatan elektronik terlebih dahulu.');
+  else L.push('Pastikan juga instalasi listrik di dalam bangunan sudah siap dan aman untuk disambung.');
+  L.push('', 'Mohon konfirmasi dengan membalas pesan ini dan mengirimkan *Share Location* lokasi pemasangan.',
+    '', '_Petugas PLN tidak memungut biaya apa pun di lokasi. Pembayaran resmi hanya melalui kanal pembayaran PLN._', '', 'Terima kasih.', 'PLN ULP Kolaka Utara');
+  return L.join('\n');
+}
+function gambarWa(isi) {
+  var w = cariWo(S.wa.agenda), k = S.wa;
+  if (!w || !nomorWa(w.hp)) { S.wa = null; gambar(); return; }
+  if (k.teks === null) k.teks = draftKonfirmasiWa(w, k);
+  var kat = jenisKategori(w), cip = function (v, l) { return '<button class="cip' + (k.hari === v ? ' aktif' : '') + '" data-hari="' + v + '">' + l + '</button>'; };
+  isi.innerHTML = '<button class="kembali" id="kembali">‹ ' + esc(w.nama || 'Detail WO') + '</button><h1>Konfirmasi Kedatangan</h1>' +
+    '<p class="sub">' + esc(w.jenis) + tagDs(w) + ' · WA ke ' + esc(w.hp) + '</p>' +
+    '<div class="panel"><div class="label">Jadwal kedatangan</div><div class="cip-baris" style="margin-top:6px">' + cip('ini', 'Hari ini') + cip('besok', 'Besok') + '</div>' +
+    '<label class="label" for="i-jam">Perkiraan jam (opsional)</label><input type="time" id="i-jam" value="' + esc(k.jam) + '" step="900">' +
+    '<div class="label" style="margin-top:12px">Draf pesan <small class="catatan">· ' + (kat === 'pd' ? 'Perubahan Daya' : kat === 'pb' ? 'Pasang Baru' : esc(w.jenis)) + ' · bisa diubah sebelum dikirim</small></div>' +
+    '<textarea id="i-teks" rows="16" class="draf-wa">' + esc(k.teks) + '</textarea>' +
+    '<button class="tautan" id="t-ulang">↺ Kembalikan ke draf awal</button></div>' +
+    '<button class="tombol-utama tombol-wa-kirim" id="t-kirim-wa">' + IKON.telp + ' Buka WhatsApp</button>' +
+    '<p class="catatan">Pesan dibuka di WhatsApp untuk ' + esc(w.hp) + '; petugas tetap menekan Kirim sendiri di WhatsApp.</p>';
+  var segar = function () { k.teks = draftKonfirmasiWa(w, k); var t = $('#i-teks'); if (t) t.value = k.teks; };
+  $('#kembali').onclick = function () { S.wa = null; gambar(); window.scrollTo(0, 0); };
+  Array.prototype.forEach.call(isi.querySelectorAll('[data-hari]'), function (b) { b.onclick = function () { k.hari = b.getAttribute('data-hari'); k.teks = draftKonfirmasiWa(w, k); gambar(); }; });
+  $('#i-jam').onchange = function () { k.jam = this.value; segar(); };
+  $('#i-teks').oninput = function () { k.teks = this.value; };
+  $('#t-ulang').onclick = segar;
+  $('#t-kirim-wa').onclick = function () { window.open('https://wa.me/' + nomorWa(w.hp) + '?text=' + encodeURIComponent(k.teks), '_blank', 'noopener'); };
 }
 
 /* ---------- Lapor Terpasang ---------- */

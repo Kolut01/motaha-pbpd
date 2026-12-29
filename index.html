@@ -84,7 +84,7 @@
   .medan { display: grid; gap: 6px; margin-bottom: 16px; }
   .medan > label, .label { font-size: 13px; font-weight: 650; color: var(--text-2); }
   .wajib { color: var(--danger); }
-  input[type=text], input[type=number], input[type=datetime-local], input[type=password], input[type=date], input[type=url], input[type=search], input:not([type]), select, textarea {
+  input[type=text], input[type=number], input[type=datetime-local], input[type=password], input[type=date], input[type=url], input[type=search], input[type=time], input:not([type]), select, textarea {
     width: 100%; min-height: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface); font-size: 16px; }
   textarea { min-height: 88px; resize: vertical; }
   select:disabled { opacity: .55; }
@@ -299,6 +299,8 @@
   .d-merah { background: var(--danger-soft); color: var(--belum); } .d-oranye { background: var(--warn-soft); color: var(--warn-text); } .d-biru { background: var(--accent-soft); color: var(--accent); }
   .titik { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
   .titik.d-merah { background: #D92D20; } .titik.d-oranye { background: #F79009; } .titik.d-biru { background: #1667B0; }
+  .draf-wa { font-size: 14.5px; line-height: 1.45; min-height: 320px; margin-top: 6px; }
+  .tombol-wa { color: #128C4A; } .tombol-wa-kirim { background: #128C4A; display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px; }
   .kotak-cari { position: relative; margin-bottom: 10px; } .kotak-cari input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; } .kotak-cari input { padding-right: 44px; }
   .hapus-cari { position: absolute; right: 4px; top: 4px; width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 16px; }
   .hasil-cari { margin: -2px 0 8px; }
