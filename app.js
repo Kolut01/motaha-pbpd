@@ -8,7 +8,7 @@
  */
 'use strict';
 
-var VERSI_PWA = '2026-10-18.4';
+var VERSI_PWA = '2026-10-18.5';
 var VERSI_SERVER_MIN = '2026-10-18.188';
 var KUNCI = { api: 'pbpd-api', sesi: 'pbpd-sesi', data: 'pbpd-data', tema: 'pbpd-tema', user: 'pbpd-user-terakhir', simpanSandi: 'pbpd-simpan-sandi', terkirim: 'pbpd-terkirim', bpbl: 'pbpd-bpbl' };
 var ZONA = 'Asia/Makassar';
@@ -20,7 +20,8 @@ var AKURASI_MAKS = 15;
 var S = {
   api: '', sesi: null, data: null, antrean: [], tab: 'dash', tabSebelum: 'dash', jenis: null, agenda: null, form: null, mengirim: false, memuatData: false,
   pesan: null, lembar: false, istirahat: null, pembaruan: null, perluSiap: false, siap: null, saringPeta: '', periode: 'bulan', terkirim: {}, pasang: null,
-  bp: { data: null, saring: '', q: '', form: null, memuat: false }
+  bp: { data: null, saring: '', q: '', form: null, memuat: false },
+  cari: {}, rute: false, ruteJenis: '', ruteQ: '', ruteUtama: false, lokRute: null
 };
 
 var IKON = {
@@ -222,7 +223,7 @@ function gambar() {
     tombolNav('bpbl', 'BPBL', IKON.bpbl, 0) + '</div></nav>' + (S.lembar ? htmlMenu() : '');
   pasangKepala();
   Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
-    b.onclick = function () { S.pesan = null; var t = b.getAttribute('data-tab'); if (S.tab === t) { S.jenis = null; S.agenda = null; S.form = null; if (t === 'bpbl' && S.bp.form) { simpanDrafBpbl(); S.bp.form = null; } } S.tab = t; gambar(); window.scrollTo(0, 0);
+    b.onclick = function () { S.pesan = null; var t = b.getAttribute('data-tab'); if (S.tab === t) { S.jenis = null; S.agenda = null; S.form = null; S.rute = false; if (t === 'bpbl' && S.bp.form) { simpanDrafBpbl(); S.bp.form = null; } } S.tab = t; gambar(); window.scrollTo(0, 0);
       if (t === 'bpbl') { var umur = S.bp.data && S.bp.data.diambil ? Date.now() - new Date(S.bp.data.diambil).getTime() : Infinity; if (!(umur < 300000)) muatBpbl(!!S.bp.data); } };
   });
   if (S.lembar) pasangMenu();
@@ -233,7 +234,7 @@ function gambar() {
     isi.innerHTML = htmlPesan() + '<div class="panel"><p class="catatan">' + (S.memuatData ? '<span class="putar"></span> Memuat WO…' : navigator.onLine ? 'Data WO belum dimuat.' : 'Sedang offline — WO dimuat setelah ada sinyal.') + '</p></div>';
     return;
   }
-  if (S.tab === 'wo') { if (S.form) gambarForm(isi); else if (S.agenda) gambarDetail(isi); else if (S.jenis) gambarDaftar(isi); else gambarWo(isi); }
+  if (S.tab === 'wo') { if (S.form) gambarForm(isi); else if (S.agenda) gambarDetail(isi); else if (S.rute) gambarRute(isi); else if (S.jenis) gambarDaftar(isi); else gambarWo(isi); }
   else gambarDashboard(isi);
 }
 /** Dashboard = laporan WO (periode, rekap per jenis) + peta WO dalam satu halaman. */
@@ -393,6 +394,7 @@ function gambarWo(isi) {
     '<div class="ringkas"><div><small>Total WO</small><b>' + angka(wo.length) + '</b></div><div class="merah"><small>&gt; ' + b.merah + ' hari</small><b>' + angka(lewat) + '</b></div>' +
     '<div class="hijau"><small>Terpasang bln ini</small><b>' + angka(pasangBulan) + '</b></div></div>' +
     (S.antrean.length ? '<div class="pesan pesan-info"><b>' + S.antrean.length + ' laporan</b> menunggu terkirim — ketuk ikon antrean di kanan atas.</div>' : '') +
+    (wo.length ? '<button class="tombol tombol-lebar tombol-rute" id="t-rute">' + IKON.arah + ' Rekomendasi Rute Pemasangan</button>' : '') +
     '<h2 class="judul-bagian">Per jenis transaksi <small>· diurutkan dari durasi terlama</small></h2>' +
     (wo.length ? kelompokJenis().map(function (g) {
       var t = g.wo[0];
@@ -402,17 +404,175 @@ function gambarWo(isi) {
     '<p class="catatan">Durasi = hari sejak material keluar dari gudang. Merah &gt; ' + b.merah + ' hari, oranye ' + b.oranye + '–' + b.merah + ' hari.' +
     (S.data.semuaVendor ? ' Akun ini melihat semua vendor.' : '') + '</p>';
   Array.prototype.forEach.call(isi.querySelectorAll('[data-jenis]'), function (el) { el.onclick = function () { S.pesan = null; S.jenis = el.getAttribute('data-jenis'); gambar(); window.scrollTo(0, 0); }; });
+  var tr = $('#t-rute'); if (tr) tr.onclick = function () { bukaRute(''); };
+}
+/** Pencarian WO: semua kata harus cocok dengan nama, no. agenda/registrasi, IDPEL, alamat, no. HP, status atau sekolah. */
+function teksCariWo(w) { return [w.nama, w.agenda, w.reg, w.idpel, w.alamat, w.hp, w.status, w.jenis, w.ds ? 'digitalisasi sekolah ' + (w.ds.s || '') + ' ' + (w.ds.n || '') : ''].join(' ').toLowerCase(); }
+function saringCari(wo, q) {
+  var k = String(q || '').toLowerCase().split(/\s+/).filter(Boolean); if (!k.length) return wo;
+  return wo.filter(function (w) { var t = teksCariWo(w); return k.every(function (x) { return t.indexOf(x) !== -1; }); });
+}
+function htmlBarisWo(w, ekstra) {
+  return '<button class="baris" data-agenda="' + esc(w.agenda) + '">' + htmlDurasi(w.durasi) + '<span class="teks"><b>' + esc(w.nama || '—') + '</b>' + (w.ds ? '<span class="baris-ds">' + tagDs(w) + '</span>' : '') + '<small>' + esc(w.agenda) + ' · ' + esc(w.alamat) + '</small>' + (ekstra || '') + '</span>' +
+    '<span class="tag">' + esc(w.status) + '</span></button>';
+}
+function pasangBukaAgenda(el) { Array.prototype.forEach.call(el.querySelectorAll('[data-agenda]'), function (b) { b.onclick = function () { S.pesan = null; S.agenda = b.getAttribute('data-agenda'); gambar(); window.scrollTo(0, 0); }; }); }
+/** Kotak cari yang tidak kehilangan fokus: hanya daftar di bawahnya yang digambar ulang. */
+function htmlKotakCari(id, nilai, contoh) {
+  return '<div class="kotak-cari"><input type="search" id="' + id + '" value="' + esc(nilai || '') + '" placeholder="' + esc(contoh) + '" autocomplete="off" enterkeyhint="search" aria-label="Cari WO">' +
+    '<button class="hapus-cari" id="' + id + '-x" aria-label="Hapus pencarian"' + (nilai ? '' : ' hidden') + '>✕</button></div>';
+}
+function pasangKotakCari(id, simpan, isiUlang) {
+  var inp = $('#' + id), x = $('#' + id + '-x'), jam = null; if (!inp) return;
+  inp.oninput = function () { x.hidden = !inp.value; clearTimeout(jam); jam = setTimeout(function () { simpan(inp.value); isiUlang(); }, 200); };
+  inp.onkeydown = function (e) { if (e.key === 'Enter') inp.blur(); };
+  x.onclick = function () { inp.value = ''; x.hidden = true; simpan(''); isiUlang(); inp.focus(); };
 }
 function gambarDaftar(isi) {
   var g = kelompokJenis().filter(function (x) { return x.jenis === S.jenis; })[0];
   if (!g) { S.jenis = null; gambarWo(isi); return; }
+  var bertitik = g.wo.filter(function (w) { return koordinatSah(w.koordinat); }).length;
   isi.innerHTML = '<button class="kembali" id="kembali">‹ WO PB/PD</button><h1>' + esc(g.jenis) + '</h1><p class="sub">' + angka(g.wo.length) + ' WO · urut durasi terlama</p>' +
-    g.wo.map(function (w) {
-      return '<button class="baris" data-agenda="' + esc(w.agenda) + '">' + htmlDurasi(w.durasi) + '<span class="teks"><b>' + esc(w.nama || '—') + '</b>' + (w.ds ? '<span class="baris-ds">' + tagDs(w) + '</span>' : '') + '<small>' + esc(w.agenda) + ' · ' + esc(w.alamat) + '</small></span>' +
-        '<span class="tag">' + esc(w.status) + '</span></button>';
-    }).join('');
+    htmlKotakCari('cari-wo', S.cari[g.jenis], 'Cari nama, no. agenda, IDPEL, alamat, no. HP…') +
+    (bertitik ? '<button class="tombol tombol-lebar tombol-rute" id="t-rute">' + IKON.arah + ' Rute terdekat kategori ini <small>(' + angka(bertitik) + ' titik)</small></button>' : '') +
+    '<div id="daftar-wo"></div>';
+  var isiDaftar = function () {
+    var h = saringCari(g.wo, S.cari[g.jenis]), el = $('#daftar-wo'); if (!el) return;
+    el.innerHTML = (S.cari[g.jenis] ? '<p class="catatan hasil-cari">' + angka(h.length) + ' dari ' + angka(g.wo.length) + ' WO cocok</p>' : '') +
+      (h.length ? h.map(function (w) { return htmlBarisWo(w); }).join('') : '<div class="kosong-daftar">Tidak ada WO yang cocok dengan pencarian.</div>');
+    pasangBukaAgenda(el);
+  };
+  isiDaftar();
+  pasangKotakCari('cari-wo', function (v) { S.cari[g.jenis] = v; }, isiDaftar);
   $('#kembali').onclick = function () { S.pesan = null; S.jenis = null; gambar(); };
-  Array.prototype.forEach.call(isi.querySelectorAll('[data-agenda]'), function (el) { el.onclick = function () { S.pesan = null; S.agenda = el.getAttribute('data-agenda'); gambar(); window.scrollTo(0, 0); }; });
+  var tr = $('#t-rute'); if (tr) tr.onclick = function () { bukaRute(g.jenis, S.cari[g.jenis]); };
+}
+
+/* ---------- Rekomendasi rute pemasangan ---------- */
+// Urutan kunjungan = tetangga terdekat dari posisi petugas, lalu diperhalus 2-opt (jarak garis lurus).
+// Opsi "utamakan" mendahulukan WO melewati batas merah, lalu sisanya dilanjutkan dari titik terakhir.
+function titikKoor(t) { var m = String(t || '').replace(/;/g, ',').split(',').map(function (x) { return parseFloat(String(x).trim()); }); return [m[0], m[1]]; }
+function jarakTitik(a, b) {
+  var r = Math.PI / 180, dLat = (b[0] - a[0]) * r, dLon = (b[1] - a[1]) * r;
+  var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function urutTerdekat(asal, titik) {
+  var sisa = titik.slice(), hasil = [], kini = asal;
+  if (!kini && sisa.length) { sisa.sort(function (a, b) { return (b.w.durasi || 0) - (a.w.durasi || 0); }); kini = sisa[0].p; }
+  while (sisa.length) {
+    var iMin = 0, dMin = Infinity;
+    for (var i = 0; i < sisa.length; i++) { var d = jarakTitik(kini, sisa[i].p); if (d < dMin) { dMin = d; iMin = i; } }
+    var t = sisa.splice(iMin, 1)[0]; hasil.push(t); kini = t.p;
+  }
+  // 2-opt untuk lintasan terbuka (awal tetap = asal / titik pertama)
+  var p = asal ? [{ p: asal }].concat(hasil) : hasil, n = p.length, lagi = true, putaran = 0;
+  var d = function (i, j) { return j >= n ? 0 : jarakTitik(p[i].p, p[j].p); };
+  while (lagi && putaran++ < 40) {
+    lagi = false;
+    for (var a = 1; a < n - 1; a++) for (var b = a + 1; b < n; b++) {
+      var lama = d(a - 1, a) + d(b, b + 1), baru = d(a - 1, b) + d(a, b + 1);
+      if (baru < lama - 0.5) { var bal = p.slice(a, b + 1).reverse(); for (var k = 0; k < bal.length; k++) p[a + k] = bal[k]; lagi = true; }
+    }
+  }
+  return asal ? p.slice(1) : p;
+}
+function susunRute(asal, wo, utamakan) {
+  var titik = [], tanpa = [], batas = (S.data && S.data.batas && S.data.batas.merah) || 14;
+  wo.forEach(function (w) { if (koordinatSah(w.koordinat)) titik.push({ w: w, p: titikKoor(w.koordinat) }); else tanpa.push(w); });
+  var urut;
+  if (utamakan) {
+    var dulu = titik.filter(function (t) { return t.w.durasi > batas; }), nanti = titik.filter(function (t) { return !(t.w.durasi > batas); });
+    var a = urutTerdekat(asal, dulu); urut = a.concat(urutTerdekat(a.length ? a[a.length - 1].p : asal, nanti));
+  } else urut = urutTerdekat(asal, titik);
+  var total = 0, sebelum = asal;
+  urut.forEach(function (t) { t.jarak = sebelum ? jarakTitik(sebelum, t.p) : 0; total += t.jarak; t.kumul = total; sebelum = t.p; });
+  return { urut: urut, tanpa: tanpa, total: total };
+}
+var RUTE_PER_BAGIAN = 10;   // Google Maps: 1 tujuan + maks. 9 titik singgah per rute
+function urlRute(asal, bagian) {
+  var k = function (t) { return t.p[0].toFixed(6) + ',' + t.p[1].toFixed(6); };
+  var u = 'https://www.google.com/maps/dir/?api=1' + (asal ? '&origin=' + encodeURIComponent(asal[0].toFixed(6) + ',' + asal[1].toFixed(6)) : '') +
+    '&destination=' + encodeURIComponent(k(bagian[bagian.length - 1]));
+  if (bagian.length > 1) u += '&waypoints=' + encodeURIComponent(bagian.slice(0, -1).map(k).join('|'));
+  return u + '&travelmode=driving';
+}
+function bukaRute(jenis, q) {
+  S.pesan = null; S.rute = true; S.ruteJenis = jenis || ''; S.ruteQ = q || ''; S.agenda = null;
+  if (!S.lokRute || S.lokRute.status === 'gagal' || Date.now() - (S.lokRute.pada || 0) > 300000) cariLokasiRute();
+  gambar(); window.scrollTo(0, 0);
+}
+function cariLokasiRute() {
+  if (!navigator.geolocation) { S.lokRute = { status: 'gagal', pesan: 'HP tidak mendukung lokasi.', pada: Date.now() }; return; }
+  S.lokRute = { status: 'cari', pada: Date.now() };
+  navigator.geolocation.getCurrentPosition(function (p) {
+    S.lokRute = { status: 'ok', p: [p.coords.latitude, p.coords.longitude], akurasi: Math.round(p.coords.accuracy || 0), pada: Date.now() };
+    S.posisi = p.coords.latitude.toFixed(6) + ', ' + p.coords.longitude.toFixed(6);
+    if (S.tab === 'wo' && S.rute && !S.agenda && !S.form) gambar();
+  }, function (e) {
+    S.lokRute = { status: 'gagal', pesan: e.code === 1 ? 'Izin lokasi ditolak — aktifkan lokasi untuk aplikasi ini.' : 'Lokasi belum didapat — pastikan GPS aktif.', pada: Date.now() };
+    if (S.tab === 'wo' && S.rute && !S.agenda && !S.form) gambar();
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+}
+function gambarRute(isi) {
+  var semua = woAktif(), jenis = [];
+  semua.forEach(function (w) { if (jenis.indexOf(w.jenis) === -1) jenis.push(w.jenis); });
+  if (S.ruteJenis && jenis.indexOf(S.ruteJenis) === -1) S.ruteJenis = '';
+  var L0 = S.lokRute || {}, b = S.data.batas;
+  var lok = L0.status === 'ok' ? '📍 Dari lokasi Anda (±' + angka(L0.akurasi) + ' m)' : L0.status === 'cari' ? '<span class="putar"></span> Mencari lokasi Anda…' : '⚠️ ' + esc(L0.pesan || 'Lokasi belum didapat') + ' — rute dimulai dari WO terlama.';
+  isi.innerHTML = '<button class="kembali" id="kembali">‹ ' + esc(S.jenis || 'WO PB/PD') + '</button><h1>Rekomendasi Rute</h1>' +
+    '<p class="sub lok-rute">' + lok + ' <button class="tautan" id="t-lok">Perbarui</button></p>' +
+    '<div class="cip-baris"><button class="cip' + (!S.ruteJenis ? ' aktif' : '') + '" data-rj="">Semua</button>' + jenis.map(function (j) { return '<button class="cip' + (S.ruteJenis === j ? ' aktif' : '') + '" data-rj="' + esc(j) + '">' + esc(j) + '</button>'; }).join('') + '</div>' +
+    htmlKotakCari('cari-rute', S.ruteQ, 'Cari WO dalam rute…') +
+    '<label class="cek-utama"><input type="checkbox" id="c-utama"' + (S.ruteUtama ? ' checked' : '') + '> Dahulukan WO &gt; ' + b.merah + ' hari</label>' +
+    '<div id="rute-hasil"></div>';
+  var isiHasil = function () {
+    var el = $('#rute-hasil'); if (!el) return;
+    var wo = saringCari(semua.filter(function (w) { return !S.ruteJenis || w.jenis === S.ruteJenis; }), S.ruteQ);
+    var asal = (S.lokRute && S.lokRute.status === 'ok') ? S.lokRute.p : null, r = susunRute(asal, wo, S.ruteUtama), bagian = [];
+    for (var i = 0; i < r.urut.length; i += RUTE_PER_BAGIAN) bagian.push(r.urut.slice(i, i + RUTE_PER_BAGIAN));
+    el.innerHTML = (r.urut.length ?
+      '<div class="ringkas"><div><small>Titik dikunjungi</small><b>' + angka(r.urut.length) + '</b></div><div><small>Total jarak*</small><b>' + teksJarak(Math.round(r.total)) + '</b></div>' +
+      '<div><small>Tanpa koordinat</small><b>' + angka(r.tanpa.length) + '</b></div></div>' +
+      '<div class="peta-wo peta-rute"><div id="peta"></div></div>' +
+      '<div class="tombol-bagian">' + bagian.map(function (g, k) {
+        var a = k * RUTE_PER_BAGIAN + 1, z = a + g.length - 1;
+        return '<button class="tombol-utama" data-url="' + esc(urlRute(k ? bagian[k - 1][bagian[k - 1].length - 1].p : asal, g)) + '">' + IKON.arah + ' Buka rute ' + (bagian.length > 1 ? a + '–' + z + ' ' : '') + 'di Google Maps</button>';
+      }).join('') + '</div>' +
+      '<h2 class="judul-bagian">Urutan kunjungan</h2>' +
+      r.urut.map(function (t, i) {
+        return '<div class="baris-rute"><span class="no-urut' + (t.w.durasi > b.merah ? ' merah' : '') + '">' + (i + 1) + '</span>' +
+          htmlBarisWo(t.w, '<small class="jarak-rute">' + (i || asal ? '+' + teksJarak(Math.round(t.jarak)) + (i ? '' : ' dari lokasi Anda') + (i ? ' · total ' + teksJarak(Math.round(t.kumul)) : '') : 'titik awal (WO terlama)') + '</small>') + '</div>';
+      }).join('') :
+      '<div class="kosong-daftar">' + (wo.length ? 'WO terpilih belum punya titik koordinat terkonfirmasi.' : 'Tidak ada WO yang cocok.') + '</div>') +
+      (r.tanpa.length ? '<h2 class="judul-bagian">Tanpa titik koordinat <small>· ' + angka(r.tanpa.length) + ' WO, konfirmasi lokasi dulu</small></h2>' + r.tanpa.map(function (w) { return htmlBarisWo(w); }).join('') : '') +
+      '<p class="catatan">* Jarak garis lurus antar titik; jarak jalan sebenarnya bisa lebih jauh. Google Maps menampung maks. ' + RUTE_PER_BAGIAN + ' titik per rute, jadi rute panjang dibagi beberapa bagian.</p>';
+    pasangBukaAgenda(el);
+    Array.prototype.forEach.call(el.querySelectorAll('[data-url]'), function (t) { t.onclick = function () { window.open(t.getAttribute('data-url'), '_blank', 'noopener'); }; });
+    if (r.urut.length) petaRute(el.querySelector('#peta'), asal, r.urut);
+  };
+  isiHasil();
+  pasangKotakCari('cari-rute', function (v) { S.ruteQ = v; }, isiHasil);
+  $('#kembali').onclick = function () { S.pesan = null; S.rute = false; gambar(); window.scrollTo(0, 0); };
+  $('#t-lok').onclick = function () { cariLokasiRute(); gambar(); };
+  $('#c-utama').onchange = function () { S.ruteUtama = this.checked; isiHasil(); };
+  Array.prototype.forEach.call(isi.querySelectorAll('[data-rj]'), function (c) { c.onclick = function () { S.ruteJenis = c.getAttribute('data-rj'); gambar(); }; });
+}
+function petaRute(elPeta, asal, urut) {
+  muatLeafletHp().then(function (L) {
+    var el = elPeta; if (!el || !el.isConnected || el._leaflet_id) return;
+    var peta = L.map(el, { zoomControl: true });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(peta);
+    var garis = (asal ? [asal] : []).concat(urut.map(function (t) { return t.p; })), merah = (S.data.batas || {}).merah || 14;
+    L.polyline(garis, { color: '#1667B0', weight: 3, opacity: .75, dashArray: '6 6' }).addTo(peta);
+    urut.forEach(function (t, i) {
+      L.marker(t.p, { icon: L.divIcon({ className: '', html: '<span class="pin-rute' + (t.w.durasi > merah ? ' merah' : '') + '">' + (i + 1) + '</span>', iconSize: [26, 26], iconAnchor: [13, 13] }) })
+        .addTo(peta).bindPopup('<b>' + (i + 1) + '. ' + esc(t.w.nama || '—') + '</b><br>' + esc(t.w.jenis) + ' · ' + esc(t.w.alamat || ''));
+    });
+    if (asal) L.circleMarker(asal, { radius: 7, weight: 3, color: '#fff', fillColor: '#12B76A', fillOpacity: 1 }).addTo(peta).bindPopup('Lokasi Anda');
+    peta.fitBounds(garis.length > 1 ? garis : [garis[0], garis[0]], { padding: [28, 28], maxZoom: 16 });
+    setTimeout(function () { peta.invalidateSize(); }, 60);
+  }).catch(function (e) { if (elPeta && elPeta.isConnected) elPeta.innerHTML = '<p class="catatan" style="padding:16px">' + esc(e.message) + '</p>'; });
 }
 /** Tanda permohonan program Digitalisasi Sekolah (w.ds = {s: sekolah, n: NPSN}) — sama dengan sub menu Daftar Tunggu MOTAHA. */
 function tagDs(w) { return w && w.ds ? ' <span class="tag-ds" title="' + esc('Program Digitalisasi Sekolah' + (w.ds.s ? ' — ' + w.ds.s : '') + (w.ds.n ? ' (NPSN ' + w.ds.n + ')' : '')) + '">🏫 Digitalisasi Sekolah</span>' : ''; }
@@ -430,7 +590,7 @@ function htmlInfoAgenda(w) {
 function gambarDetail(isi) {
   var w = cariWo(S.agenda);
   if (!w || S.terkirim[w.agenda]) { S.agenda = null; gambar(); return; }
-  isi.innerHTML = '<button class="kembali" id="kembali">‹ ' + esc(S.jenis || 'WO PB/PD') + '</button><h1>' + esc(w.nama || '—') + '</h1><p class="sub">' + esc(w.agenda) + tagDs(w) + '</p>' + htmlInfoAgenda(w) +
+  isi.innerHTML = '<button class="kembali" id="kembali">‹ ' + esc(S.rute ? 'Rekomendasi Rute' : S.jenis || 'WO PB/PD') + '</button><h1>' + esc(w.nama || '—') + '</h1><p class="sub">' + esc(w.agenda) + tagDs(w) + '</p>' + htmlInfoAgenda(w) +
     '<button class="tombol tombol-lebar" id="t-arah"' + (w.koordinat ? '' : ' disabled') + '>' + IKON.arah + ' Go to lokasi (Google Maps)</button>' +
     (w.koordinat ? '' : '<p class="catatan" style="margin:-4px 0 10px">Titik koordinat belum dikonfirmasi — Go to tidak tersedia.</p>') +
     '<button class="tombol-utama" id="t-lapor">✓ Lapor Terpasang</button>';
@@ -552,7 +712,7 @@ function kartuPeta(w) {
     '<div class="dua-tombol"><button class="tombol" id="pk-detail">Detail</button><button class="tombol-utama" id="pk-arah">' + IKON.arah + ' Go to</button></div>';
   $('#pk-tutup').onclick = function () { k.hidden = true; };
   $('#pk-arah').onclick = function () { window.open(urlArah(w.koordinat), '_blank', 'noopener'); };
-  $('#pk-detail').onclick = function () { S.tab = 'wo'; S.jenis = w.jenis; S.agenda = w.agenda; gambar(); window.scrollTo(0, 0); };
+  $('#pk-detail').onclick = function () { S.tab = 'wo'; S.rute = false; S.jenis = w.jenis; S.agenda = w.agenda; gambar(); window.scrollTo(0, 0); };
 }
 
 /* ---------- Laporan ---------- */

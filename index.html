@@ -299,6 +299,20 @@
   .d-merah { background: var(--danger-soft); color: var(--belum); } .d-oranye { background: var(--warn-soft); color: var(--warn-text); } .d-biru { background: var(--accent-soft); color: var(--accent); }
   .titik { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
   .titik.d-merah { background: #D92D20; } .titik.d-oranye { background: #F79009; } .titik.d-biru { background: #1667B0; }
+  .kotak-cari { position: relative; margin-bottom: 10px; } .kotak-cari input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; } .kotak-cari input { padding-right: 44px; }
+  .hapus-cari { position: absolute; right: 4px; top: 4px; width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 16px; }
+  .hasil-cari { margin: -2px 0 8px; }
+  .tombol-rute { color: var(--accent); } .tombol-rute small { color: var(--muted); font-weight: 600; }
+  .lok-rute { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tautan { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px 2px; min-height: 32px; }
+  .cek-utama { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; margin: 0 0 10px; color: var(--text-2); } .cek-utama input { width: 20px; height: 20px; }
+  .peta-rute { height: 300px; min-height: 0; }
+  .tombol-bagian { display: grid; gap: 8px; margin-bottom: 6px; } .tombol-bagian .tombol-utama { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .baris-rute { position: relative; } .baris-rute .baris { padding-left: 40px; }
+  .no-urut { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); z-index: 1; width: 24px; height: 24px; border-radius: 50%; background: #1667B0; color: #fff; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .no-urut.merah, .pin-rute.merah { background: #D92D20; }
+  .jarak-rute { color: var(--accent) !important; font-weight: 600; white-space: normal !important; } .baris-rute .tag { display: none; }
+  .pin-rute { width: 26px; height: 26px; border-radius: 50%; background: #1667B0; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); font: 800 12px/22px system-ui, sans-serif; display: block; text-align: center; }
   .cip-baris { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 10px; padding-bottom: 2px; }
   .cip { flex: none; min-height: 36px; border-radius: 99px; border: 1px solid var(--line-strong); background: var(--surface); padding: 0 14px; font-weight: 650; font-size: 13.5px; color: var(--text-2); }
   .cip.aktif { background: var(--header); border-color: var(--header); color: #fff; }
