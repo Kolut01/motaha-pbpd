@@ -8,7 +8,7 @@
  */
 'use strict';
 
-var VERSI_PWA = '2026-10-18.6';
+var VERSI_PWA = '2026-10-18.7';
 var VERSI_SERVER_MIN = '2026-10-18.188';
 var KUNCI = { api: 'pbpd-api', sesi: 'pbpd-sesi', data: 'pbpd-data', tema: 'pbpd-tema', user: 'pbpd-user-terakhir', simpanSandi: 'pbpd-simpan-sandi', terkirim: 'pbpd-terkirim', bpbl: 'pbpd-bpbl' };
 var ZONA = 'Asia/Makassar';
@@ -407,13 +407,13 @@ function gambarWo(isi) {
   var tr = $('#t-rute'); if (tr) tr.onclick = function () { bukaRute(''); };
 }
 /** Pencarian WO: semua kata harus cocok dengan nama, no. agenda/registrasi, IDPEL, alamat, no. HP, status atau sekolah. */
-function teksCariWo(w) { return [w.nama, w.agenda, w.reg, w.idpel, w.alamat, w.hp, w.status, w.jenis, w.ds ? 'digitalisasi sekolah ' + (w.ds.s || '') + ' ' + (w.ds.n || '') : ''].join(' ').toLowerCase(); }
+function teksCariWo(w) { return [w.nama, w.agenda, w.reg, w.idpel, w.alamat, w.hp, w.status, w.jenis, w.ds ? 'digitalisasi sekolah ' + (w.ds.s || '') + ' ' + (w.ds.n || '') : '', w.bpbl ? 'bpbl bantuan pasang baru listrik' : ''].join(' ').toLowerCase(); }
 function saringCari(wo, q) {
   var k = String(q || '').toLowerCase().split(/\s+/).filter(Boolean); if (!k.length) return wo;
   return wo.filter(function (w) { var t = teksCariWo(w); return k.every(function (x) { return t.indexOf(x) !== -1; }); });
 }
 function htmlBarisWo(w, ekstra) {
-  return '<button class="baris" data-agenda="' + esc(w.agenda) + '">' + htmlDurasi(w.durasi) + '<span class="teks"><b>' + esc(w.nama || '—') + '</b>' + (w.ds ? '<span class="baris-ds">' + tagDs(w) + '</span>' : '') + '<small>' + esc(w.agenda) + ' · ' + esc(w.alamat) + '</small>' + (ekstra || '') + '</span>' +
+  return '<button class="baris" data-agenda="' + esc(w.agenda) + '">' + htmlDurasi(w.durasi) + '<span class="teks"><b>' + esc(w.nama || '—') + '</b>' + (w.ds || w.bpbl ? '<span class="baris-ds">' + tagDs(w) + tagBpbl(w) + '</span>' : '') + '<small>' + esc(w.agenda) + ' · ' + esc(w.alamat) + '</small>' + (ekstra || '') + '</span>' +
     '<span class="tag">' + esc(w.status) + '</span></button>';
 }
 function pasangBukaAgenda(el) { Array.prototype.forEach.call(el.querySelectorAll('[data-agenda]'), function (b) { b.onclick = function () { S.pesan = null; S.agenda = b.getAttribute('data-agenda'); gambar(); window.scrollTo(0, 0); }; }); }
@@ -575,6 +575,8 @@ function petaRute(elPeta, asal, urut) {
   }).catch(function (e) { if (elPeta && elPeta.isConnected) elPeta.innerHTML = '<p class="catatan" style="padding:16px">' + esc(e.message) + '</p>'; });
 }
 /** Tanda permohonan program Digitalisasi Sekolah (w.ds = {s: sekolah, n: NPSN}) — sama dengan sub menu Daftar Tunggu MOTAHA. */
+/** Tanda permohonan program BPBL (ASALMOHON BPBL di Daftar Tunggu) — sama dengan MOTAHA. */
+function tagBpbl(w) { return w && w.bpbl ? ' <span class="tag-bpbl" title="Program Bantuan Pasang Baru Listrik">⚡ BPBL</span>' : ''; }
 function tagDs(w) { return w && w.ds ? ' <span class="tag-ds" title="' + esc('Program Digitalisasi Sekolah' + (w.ds.s ? ' — ' + w.ds.s : '') + (w.ds.n ? ' (NPSN ' + w.ds.n + ')' : '')) + '">🏫 Digitalisasi Sekolah</span>' : ''; }
 function htmlInfoAgenda(w) {
   var baris = function (l, v) { return v ? '<dt>' + l + '</dt><dd>' + v + '</dd>' : ''; };
@@ -582,7 +584,7 @@ function htmlInfoAgenda(w) {
     baris('Daya lama', w.dayaLama ? angka(w.dayaLama) + ' VA ' + esc(w.tarifLama || '') : '') + baris('No. agenda', esc(w.agenda)) + baris('IDPEL', esc(w.idpel)) +
     baris('Alamat', esc(w.alamat)) + baris('No. HP', w.hp ? '<a href="tel:' + esc(w.hp.replace(/[^0-9+]/g, '')) + '">' + esc(w.hp) + '</a>' : '') +
     baris('Koordinat', w.koordinat ? esc(w.koordinat) + (w.ketKonf || w.konfPada ? '<small class="catatan" style="display:block">' + (w.konfPada ? 'dikonfirmasi ' + esc(tglTampil(w.konfPada)) : '') + (w.ketKonf ? ' · "' + esc(w.ketKonf) + '"' : '') + '</small>' : '') : '<span class="catatan">belum dikonfirmasi</span>') +
-    baris('Status AP2T', esc(w.status)) + (w.ds ? baris('Program', 'Digitalisasi Sekolah' + (w.ds.s ? ' · ' + esc(w.ds.s) : '') + (w.ds.n ? ' (NPSN ' + esc(w.ds.n) + ')' : '')) : '') + '</dl></div>' +
+    baris('Status AP2T', esc(w.status)) + (w.bpbl ? baris('Program', 'BPBL (Bantuan Pasang Baru Listrik)') : '') + (w.ds ? baris('Program', 'Digitalisasi Sekolah' + (w.ds.s ? ' · ' + esc(w.ds.s) : '') + (w.ds.n ? ' (NPSN ' + esc(w.ds.n) + ')' : '')) : '') + '</dl></div>' +
     '<div class="panel"><b>Material diterima · ' + esc(tglTampil(w.keluar)) + ' (' + angka(w.durasi) + ' hari)</b><dl class="rinci" style="margin-top:8px">' +
     (w.material.length ? w.material.map(function (m) { return '<dt>' + esc(m.nama) + '</dt><dd>' + angka(m.jumlah) + ' ' + esc(m.satuan || '') + (m.sr ? ' · SR' : '') + '</dd>'; }).join('') : '<dt>Rincian</dt><dd>—</dd>') +
     baris('Penerima', esc(w.penerima)) + '</dl></div>';
@@ -590,7 +592,7 @@ function htmlInfoAgenda(w) {
 function gambarDetail(isi) {
   var w = cariWo(S.agenda);
   if (!w || S.terkirim[w.agenda]) { S.agenda = null; gambar(); return; }
-  isi.innerHTML = '<button class="kembali" id="kembali">‹ ' + esc(S.rute ? 'Rekomendasi Rute' : S.jenis || 'WO PB/PD') + '</button><h1>' + esc(w.nama || '—') + '</h1><p class="sub">' + esc(w.agenda) + tagDs(w) + '</p>' + htmlInfoAgenda(w) +
+  isi.innerHTML = '<button class="kembali" id="kembali">‹ ' + esc(S.rute ? 'Rekomendasi Rute' : S.jenis || 'WO PB/PD') + '</button><h1>' + esc(w.nama || '—') + '</h1><p class="sub">' + esc(w.agenda) + tagDs(w) + tagBpbl(w) + '</p>' + htmlInfoAgenda(w) +
     '<button class="tombol tombol-lebar" id="t-arah"' + (w.koordinat ? '' : ' disabled') + '>' + IKON.arah + ' Go to lokasi (Google Maps)</button>' +
     (w.koordinat ? '' : '<p class="catatan" style="margin:-4px 0 10px">Titik koordinat belum dikonfirmasi — Go to tidak tersedia.</p>') +
     '<button class="tombol tombol-lebar tombol-wa" id="t-wa"' + (nomorWa(w.hp) ? '' : ' disabled') + '>' + IKON.telp + ' Konfirmasi kedatangan via WhatsApp</button>' +
@@ -639,7 +641,7 @@ function gambarWa(isi) {
   if (k.teks === null) k.teks = draftKonfirmasiWa(w, k);
   var kat = jenisKategori(w), cip = function (v, l) { return '<button class="cip' + (k.hari === v ? ' aktif' : '') + '" data-hari="' + v + '">' + l + '</button>'; };
   isi.innerHTML = '<button class="kembali" id="kembali">‹ ' + esc(w.nama || 'Detail WO') + '</button><h1>Konfirmasi Kedatangan</h1>' +
-    '<p class="sub">' + esc(w.jenis) + tagDs(w) + ' · WA ke ' + esc(w.hp) + '</p>' +
+    '<p class="sub">' + esc(w.jenis) + tagDs(w) + tagBpbl(w) + ' · WA ke ' + esc(w.hp) + '</p>' +
     '<div class="panel"><div class="label">Jadwal kedatangan</div><div class="cip-baris" style="margin-top:6px">' + cip('ini', 'Hari ini') + cip('besok', 'Besok') + '</div>' +
     '<label class="label" for="i-jam">Perkiraan jam (opsional)</label><input type="time" id="i-jam" value="' + esc(k.jam) + '" step="900">' +
     '<div class="label" style="margin-top:12px">Draf pesan <small class="catatan">· ' + (kat === 'pd' ? 'Perubahan Daya' : kat === 'pb' ? 'Pasang Baru' : esc(w.jenis)) + ' · bisa diubah sebelum dikirim</small></div>' +
@@ -764,7 +766,7 @@ function kartuPeta(w) {
   var k = $('#peta-kartu'); if (!k) return;
   var j = S.posisi ? jarakMeter(S.posisi, w.koordinat) : null;
   k.hidden = false;
-  k.innerHTML = '<div class="baris-kartu">' + htmlDurasi(w.durasi) + '<span class="teks"><b>' + esc(w.nama) + '</b>' + (w.ds ? '<span class="baris-ds">' + tagDs(w) + '</span>' : '') + '<small>' + esc(w.jenis) + ' · ' + esc(w.alamat) + (j !== null ? ' · ' + teksJarak(j) : '') + '</small></span>' +
+  k.innerHTML = '<div class="baris-kartu">' + htmlDurasi(w.durasi) + '<span class="teks"><b>' + esc(w.nama) + '</b>' + (w.ds || w.bpbl ? '<span class="baris-ds">' + tagDs(w) + tagBpbl(w) + '</span>' : '') + '<small>' + esc(w.jenis) + ' · ' + esc(w.alamat) + (j !== null ? ' · ' + teksJarak(j) : '') + '</small></span>' +
     '<button class="tombol-ikon-kecil" id="pk-tutup" aria-label="Tutup">✕</button></div>' +
     '<div class="dua-tombol"><button class="tombol" id="pk-detail">Detail</button><button class="tombol-utama" id="pk-arah">' + IKON.arah + ' Go to</button></div>';
   $('#pk-tutup').onclick = function () { k.hidden = true; };
